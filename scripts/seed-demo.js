@@ -89,6 +89,7 @@ const CLIENTES = [
 
   // El stock de cada prenda se reparte entre las tallas de su lista.
   await require('../utils/variantes').rellenar(models);
+  await require('../utils/inventario').saldosIniciales(models, { motivo: 'Datos de ejemplo' });
 
   for (const [nombre, apellido, correo_electronico, telefono, genero] of CLIENTES) {
     await Client.findOrCreate({ where: { correo_electronico }, defaults: { nombre, apellido, correo_electronico, telefono, genero } });

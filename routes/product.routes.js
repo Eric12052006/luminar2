@@ -5,6 +5,8 @@ const { Op, where, fn, col } = require('sequelize');
 const subida = require('../middleware/subida');
 const { MAX_TALLAS, opciones, leerTallas, repartir, guardarTallas } = require('../utils/variantes');
 const { tipoDe, guardarImagen, borrarImagen, MENSAJE_FORMATO } = require('../utils/imagenes');
+const { actorDe } = require('../utils/historial');
+const { registrarMovimiento } = require('../utils/inventario');
 
 // Solo estos campos se pueden escribir desde el formulario.
 const ESTADOS = ['activo', 'inactivo', 'agotado'];
@@ -112,7 +114,7 @@ module.exports = (models) => {
       const producto = await sequelize.transaction(async (transaction) => {
         const imagenes = req.file ? await guardarImagen(models, req.file.buffer, transaction) : null;
         const nuevo = await Product.create({ ...campos, imagenes, fecha_creacion: new Date() }, { transaction });
-        await guardarTallas(models, nuevo, mapa, transaction);
+        await guardarTallas(models, nuevo, mapa, transaction, { actor: actorDe(req), tipo: 'inicial', motivo: 'Stock inicial' });
         return nuevo;
       });
       res.status(201).json(await leer(producto.producto_id));
@@ -129,6 +131,9 @@ module.exports = (models) => {
       if (!producto) { return res.status(404).json({ message: 'Producto no encontrado' }); }
       const { datos, error } = revisarFormulario(req.body, false);
       if (error) { return res.status(400).json({ message: error }); }
+      // Por qué cambia el stock (entrada de mercancía, conteo físico, daño…); queda en los movimientos de inventario.
+      const motivoStock = typeof req.body.motivo_stock === 'string' ? req.body.motivo_stock.trim() : '';
+      if (motivoStock.length > 100) return res.status(400).json({ message: 'El motivo del ajuste admite hasta 100 caracteres' });
       if (datos.categoria_id !== undefined && !(await Category.findByPk(datos.categoria_id))) {
         return res.status(400).json({ message: 'La categoría elegida no existe' });
       }
@@ -157,7 +162,7 @@ module.exports = (models) => {
       await sequelize.transaction(async (transaction) => {
         const imagenes = req.file ? await guardarImagen(models, req.file.buffer, transaction) : producto.imagenes;
         await producto.update({ ...campos, imagenes, fecha_modificacion: new Date() }, { transaction });
-        if (mapa) await guardarTallas(models, producto, mapa, transaction);
+        if (mapa) await guardarTallas(models, producto, mapa, transaction, { actor: actorDe(req), tipo: 'ajuste', motivo: motivoStock || 'Ajuste manual' });
         if (req.file) await borrarImagen(models, anterior, transaction);
       });
       res.json(await leer(producto.producto_id));
@@ -178,6 +183,9 @@ module.exports = (models) => {
       }
       await sequelize.transaction(async (transaction) => {
         const donde = { where: { producto_id: producto.producto_id }, transaction };
+        for (const v of await Variante.findAll(donde)) {
+          await registrarMovimiento(models, { producto, talla: v.talla, cantidad: -v.stock, stock: 0, tipo: 'baja', motivo: 'Prenda eliminada' }, actorDe(req), transaction);
+        }
         await Variante.destroy(donde);
         await Cart.destroy(donde);
         await Wishlist.destroy(donde);

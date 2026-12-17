@@ -94,6 +94,7 @@
           el('td', {}, el('div', { clase: 'acciones' },
             Panel.tiene('productos.editar') ? el('button', { clase: 'btn sec sm', type: 'button', texto: 'Editar', onclick: () => abrirFormulario(p) }) : null,
             Panel.tiene('productos.editar') ? el('button', { clase: 'btn sec sm', type: 'button', texto: 'Ajustar stock', onclick: () => abrirStock(p) }) : null,
+            el('button', { clase: 'btn sec sm', type: 'button', texto: 'Movimientos', onclick: () => abrirMovimientos(p) }),
             Panel.tiene('productos.editar') ? el('button', { clase: 'btn peligro sm', type: 'button', texto: 'Eliminar', onclick: () => eliminar(p) }) : null)))));
       }
 
@@ -230,10 +231,39 @@
         });
       }
 
+      // Historial de entradas y salidas de unidades de una prenda (venta, devolución, ajuste…).
+      async function abrirMovimientos(p) {
+        const cuerpo = el('tbody', {}, el('tr', {}, el('td', { clase: 'vacio', colspan: 6, texto: 'Cargando…' })));
+        const nota = el('small', {});
+        const columnas = ['Fecha', 'Talla', 'Movimiento', 'Quedan', 'Motivo', 'Quién'];
+        const tabla = el('div', { clase: 'tabla-caja' }, el('table', { clase: 'tabla' },
+          el('thead', {}, el('tr', {}, columnas.map((t, i) => el('th', { clase: i === 2 || i === 3 ? 'num' : null, texto: t })))), cuerpo));
+        ventana(`Movimientos de "${p.nombre_producto}"`, [tabla, nota], (cerrar) => [el('button', { clase: 'btn sec', type: 'button', texto: 'Cerrar', onclick: cerrar })]).classList.add('ancha');
+        try {
+          const r = await pedir(`/api/inventario/movimientos?producto_id=${p.producto_id}&limite=100`);
+          if (!r.movimientos.length) { cuerpo.replaceChildren(el('tr', {}, el('td', { clase: 'vacio', colspan: 6, texto: 'Esta prenda todavía no tiene movimientos.' }))); return; }
+          cuerpo.replaceChildren(...r.movimientos.map((m) => el('tr', {},
+            el('td', { texto: Panel.fechaHora(m.fecha) }),
+            el('td', { texto: m.talla || 'Única' }),
+            el('td', { clase: `num ${m.cantidad > 0 ? 'mov--entra' : 'mov--sale'}`, texto: `${m.cantidad > 0 ? '+' : '−'}${Math.abs(m.cantidad)}` }),
+            el('td', { clase: 'num', texto: m.stock_resultante }),
+            el('td', { clase: 'largo', texto: [m.motivo, m.codigo_orden ? `pedido ${m.codigo_orden}` : null].filter(Boolean).join(' · ') || '—' }),
+            el('td', { texto: m.quien }))));
+          if (r.total > r.movimientos.length) nota.textContent = `Se muestran los ${r.movimientos.length} movimientos más recientes de ${r.total}.`;
+        } catch (error) {
+          cuerpo.replaceChildren(el('tr', {}, el('td', { clase: 'vacio', colspan: 6, texto: 'No se pudieron cargar los movimientos.' })));
+        }
+      }
+
       function abrirStock(p) {
         const tallas = editorTallas(p);
+        // Por qué cambia el stock: queda anotado en los movimientos de inventario.
+        const motivo = el('select', { id: 's_motivo' }, ['Entrada de mercancía', 'Conteo físico (corrección)', 'Daño o pérdida', 'Otro'].map((m) => el('option', { value: m, texto: m })));
+        const otro = el('input', { id: 's_otro', type: 'text', maxlength: 100, hidden: true, placeholder: 'Describe el motivo', 'aria-label': 'Describe el motivo del ajuste' });
+        motivo.addEventListener('change', () => { otro.hidden = motivo.value !== 'Otro'; if (!otro.hidden) otro.focus(); });
         const formulario = el('form', { id: 'formStock', novalidate: true }, el('div', { clase: 'campos' },
-          el('div', { clase: 'campo ancho' }, el('label', { texto: `Unidades de "${p.nombre_producto}" por talla` }), tallas.nodo)));
+          el('div', { clase: 'campo ancho' }, el('label', { texto: `Unidades de "${p.nombre_producto}" por talla` }), tallas.nodo),
+          el('div', { clase: 'campo ancho' }, el('label', { for: 's_motivo', texto: 'Motivo del ajuste' }), motivo, otro, el('small', { texto: 'Queda anotado en los movimientos de inventario.' }))));
         const guardar = el('button', { clase: 'btn', type: 'submit', form: 'formStock', texto: 'Guardar stock' });
         ventana('Ajustar stock', formulario, (cerrar) => [
           el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: cerrar }), guardar]);
@@ -241,10 +271,12 @@
           e.preventDefault();
           let mapa;
           try { mapa = tallas.mapa(); } catch (error) { return aviso(error.message, 'error'); }
+          const razon = motivo.value === 'Otro' ? otro.value.trim() : motivo.value;
+          if (!razon) return aviso('Describe el motivo del ajuste.', 'error');
           guardar.disabled = true;
           try {
             // El estado sigue al stock en el servidor: sin unidades queda agotada y al reponer vuelve a activa.
-            await pedir(`/api/product/${p.producto_id}`, { method: 'PUT', body: { stock_tallas: mapa } });
+            await pedir(`/api/product/${p.producto_id}`, { method: 'PUT', body: { stock_tallas: mapa, motivo_stock: razon } });
             aviso('Stock actualizado.', 'ok');
             e.target.closest('dialog').close();
             await cargar();

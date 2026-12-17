@@ -5,6 +5,7 @@ const { sincronizar, varianteDe, resolverTalla, devolverStock: devolverUnidades 
 const { limiteDePago } = require('../utils/vencimiento');
 const { avisarPedido } = require('../utils/avisosPedido');
 const { actorDe, registrar, listar, mensajeEstado, mensajeCreado } = require('../utils/historial');
+const { registrarMovimiento } = require('../utils/inventario');
 const express = require('express');
 const router = express.Router();
 
@@ -23,7 +24,7 @@ module.exports = (models) => {
     };
     const opciones = (texto) => (texto ? String(texto).split(',').map((x) => x.trim()).filter(Boolean) : []);
     // Los productos de un pedido vuelven al inventario, cada uno a su talla (cancelar o eliminar un pedido que seguía descontado).
-    const devolverStock = (ordenId, transaction) => devolverUnidades(models, ordenId, transaction);
+    const devolverStock = (ordenId, transaction, contexto) => devolverUnidades(models, ordenId, transaction, contexto);
     const rechazo = (res, mensaje, estado = 400) => res.status(estado).json({ message: mensaje });
 
     // Obtener todas las órdenes
@@ -127,6 +128,7 @@ module.exports = (models) => {
         try {
             // Nadie fija precios desde el formulario: se toman de los productos. Se valida y se descuenta el inventario de cada talla en la misma transacción.
             const lineas = [];
+            const movimientos = []; // salidas de inventario; se anotan cuando el pedido ya tiene número
             let subtotal = 0;
             for (const d of entrada) {
                 const cantidad = entero(d.cantidad);
@@ -154,7 +156,9 @@ module.exports = (models) => {
                 const total = Number(producto.precio) * cantidad;
                 subtotal += total;
                 lineas.push({ producto_id: producto.producto_id, cantidad, precio_unitario: producto.precio, total, talla: elegida.talla || null, color });
-                await variante.update({ stock: variante.stock - cantidad }, { transaction });
+                const quedan = variante.stock - cantidad;
+                await variante.update({ stock: quedan }, { transaction });
+                movimientos.push({ producto, talla: elegida.talla || '', cantidad: -cantidad, stock: quedan, tipo: 'venta', motivo: 'Venta' });
                 await sincronizar(models, producto.producto_id, transaction);
             }
 
@@ -176,6 +180,7 @@ module.exports = (models) => {
             await OrderDetail.bulkCreate(lineas.map((linea) => ({ ...linea, orden_id: newOrder.orden_id })), { transaction });
             const actor = actorDe(req);
             await registrar(models, { orden_id: newOrder.orden_id, tipo: 'creado', mensaje: mensajeCreado(actor), estado }, actor, transaction);
+            for (const m of movimientos) await registrarMovimiento(models, { ...m, orden_id: newOrder.orden_id }, actor, transaction);
 
             await transaction.commit();
             res.status(201).json(newOrder);
@@ -250,7 +255,7 @@ module.exports = (models) => {
                         await transaction.rollback();
                         return rechazo(res, `Un pedido ${order.estado} no puede pasar a ${nuevo}`);
                     }
-                    if (nuevo === 'cancelada') await devolverStock(order.orden_id, transaction);
+                    if (nuevo === 'cancelada') await devolverStock(order.orden_id, transaction, { actor: actorDe(req), motivo: 'Pedido cancelado' });
                     if (nuevo === 'entregada') cambios.fecha_entrega_real = new Date();
                     cambios.estado = nuevo;
                     if (nuevo !== 'pendiente') cambios.vence_en = null; // el personal ya lo atendió: deja de vencer
@@ -302,7 +307,7 @@ module.exports = (models) => {
         try {
             const order = await Order.findByPk(req.params.id, { transaction });
             if (!order) { await transaction.rollback(); return res.status(404).json({ message: 'Orden no encontrada' }); }
-            if (order.estado !== 'cancelada') await devolverStock(order.orden_id, transaction);
+            if (order.estado !== 'cancelada') await devolverStock(order.orden_id, transaction, { actor: actorDe(req), motivo: 'Pedido eliminado' });
             for (const modelo of [OrderDetail, Payment, HistorialPedido]) {
                 if (modelo) await modelo.destroy({ where: { orden_id: order.orden_id }, transaction });
             }

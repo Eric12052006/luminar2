@@ -30,7 +30,7 @@ async function vencerPedidos(models) {
       const actual = await Order.findByPk(orden.orden_id, { transaction });
       const conPago = await Payment.count({ where: { orden_id: orden.orden_id, estado_pago: 'completado' }, transaction });
       if (!actual || actual.estado !== 'pendiente' || conPago) { await transaction.rollback(); continue; }
-      await devolverStock(models, orden.orden_id, transaction);
+      await devolverStock(models, orden.orden_id, transaction, { actor: SISTEMA, motivo: 'Pedido vencido sin pago' });
       await Payment.update({ estado_pago: 'fallido' }, { where: { orden_id: orden.orden_id, estado_pago: 'pendiente' }, transaction });
       const aviso = 'Cancelado automáticamente: no se registró el pago a tiempo.';
       await actual.update({ estado: 'cancelada', vence_en: null, notas: [actual.notas, aviso].filter(Boolean).join(' · ').slice(0, 500) }, { transaction });

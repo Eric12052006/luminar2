@@ -102,6 +102,7 @@ body.panel .tarjeta h2 { font-size: 1rem; margin-bottom: .9rem; }
 .campo.ancho { grid-column: 1 / -1; }
 .campo small { color: var(--tinta-suave); font-size: .75rem; }
 dialog.ventana { border: 0; border-radius: 14px; padding: 0; width: min(640px, 94vw); box-shadow: 0 20px 60px rgba(43,27,36,.3); }
+dialog.ventana.ancha { width: min(920px, 94vw); }
 dialog.ventana::backdrop { background: rgba(43,27,36,.45); }
 .ventana__cabeza { display: flex; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--linea); }
 .ventana__cabeza h2 { font-size: 1.05rem; }
@@ -175,3 +176,7 @@ dialog.ventana::backdrop { background: rgba(43,27,36,.45); }
 .linea-tiempo li:last-child::before { background: var(--rosa); }
 .linea-tiempo strong { font-weight: 600; color: var(--tinta); }
 .linea-tiempo small { color: var(--tinta-suave); font-size: .78rem; }
+
+/* Movimientos de inventario: el signo (+ / −) también indica si entran o salen unidades, no solo el color */
+.mov--entra { color: var(--verde); font-weight: 600; }
+.mov--sale { color: var(--rojo); font-weight: 600; }

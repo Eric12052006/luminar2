@@ -140,6 +140,8 @@ const permisos = {
     return juntar(acceso.sesion, sinRolPropio)(req, res, next);
   },
   '/api/product': porMetodo(abierto, acceso.permiso('productos.editar')),
+  // Movimientos de inventario: solo lectura, para quien puede ver el inventario.
+  '/api/inventario': acceso.permiso('productos.ver'),
   '/api/category': porMetodo(abierto, acceso.permiso('productos.editar')),
   // Clientes: el personal necesita el permiso que corresponda; un cliente solo toca su propia ficha.
   '/api/client': (req, res, next) => {

@@ -1,5 +1,6 @@
 // Stock por talla. El total de la prenda (Productos.cantidad_stock) siempre es la suma de sus variantes.
 const { entero } = require('./valores');
+const { registrarMovimiento } = require('./inventario');
 
 const MAX_TALLAS = 40; // caracteres de la lista "S,M,L" que se guarda en la prenda
 
@@ -41,16 +42,22 @@ function repartir(total, tallas) {
 }
 
 // Guarda el stock por talla de una prenda (reemplaza las variantes) y deja el total y la lista de tallas al día.
-async function guardarTallas(models, producto, mapa, transaction) {
+// Cada talla que cambia de unidades queda anotada en los movimientos de inventario: contexto = { actor, tipo, motivo }.
+async function guardarTallas(models, producto, mapa, transaction, contexto = {}) {
   const { Variante } = models;
+  const { actor, tipo = 'ajuste', motivo = null } = contexto;
   const existentes = await Variante.findAll({ where: { producto_id: producto.producto_id }, transaction });
   for (const v of existentes) {
-    if (!(v.talla in mapa)) await v.destroy({ transaction });
+    if (v.talla in mapa) continue;
+    await registrarMovimiento(models, { producto, talla: v.talla, cantidad: -v.stock, stock: 0, tipo: 'ajuste', motivo: 'Talla eliminada' }, actor, transaction);
+    await v.destroy({ transaction });
   }
   for (const [talla, stock] of Object.entries(mapa)) {
     const actual = existentes.find((v) => v.talla === talla);
+    const antes = actual ? actual.stock : 0;
     if (actual) await actual.update({ stock }, { transaction });
     else await Variante.create({ producto_id: producto.producto_id, talla, stock }, { transaction });
+    await registrarMovimiento(models, { producto, talla, cantidad: stock - antes, stock, tipo, motivo }, actor, transaction);
   }
   await sincronizar(models, producto.producto_id, transaction);
 }
@@ -92,8 +99,10 @@ function resolverTalla(variantes, pedida) {
 }
 
 // Las unidades de un pedido vuelven al inventario, cada una a su talla (si la talla ya no existe, se vuelve a crear).
-async function devolverStock(models, ordenId, transaction) {
+// contexto = { actor, motivo } para anotar la devolución en los movimientos de inventario.
+async function devolverStock(models, ordenId, transaction, contexto = {}) {
   const { OrderDetail, Product, Variante } = models;
+  const { actor, motivo = 'Pedido cancelado' } = contexto;
   const lineas = await OrderDetail.findAll({ where: { orden_id: ordenId }, transaction });
   const tocadas = new Set();
   for (const linea of lineas) {
@@ -101,8 +110,10 @@ async function devolverStock(models, ordenId, transaction) {
     if (!producto) continue;
     const talla = linea.talla || '';
     const variante = await varianteDe(models, producto.producto_id, talla, transaction);
-    if (variante) await variante.update({ stock: variante.stock + linea.cantidad }, { transaction });
+    const nuevoStock = (variante ? variante.stock : 0) + linea.cantidad;
+    if (variante) await variante.update({ stock: nuevoStock }, { transaction });
     else await Variante.create({ producto_id: producto.producto_id, talla, stock: linea.cantidad }, { transaction });
+    await registrarMovimiento(models, { producto, talla, cantidad: linea.cantidad, stock: nuevoStock, tipo: 'devolucion', motivo, orden_id: ordenId }, actor, transaction);
     tocadas.add(producto.producto_id);
   }
   for (const id of tocadas) await sincronizar(models, id, transaction);
