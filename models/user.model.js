@@ -95,6 +95,12 @@ module.exports = (sequelize, DataTypes) => {
         totp_bloqueo: {
             type: DataTypes.DATE,
             allowNull: true
+        },
+        // Identificador fijo de la persona en Google (ingreso con Google, solo clientes). Nunca sale por la API.
+        // Su índice único lo crea la migración 013.
+        google_sub: {
+            type: DataTypes.STRING(255),
+            allowNull: true
         }
     }, {
         tableName: 'Usuarios',

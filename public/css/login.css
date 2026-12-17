@@ -292,6 +292,11 @@ form h1 {
     color: #1b5e20;
 }
 
+.aviso--info {
+    background: #fdeef4;
+    color: var(--ciruela);
+}
+
 .boton,
 .toggle-panel button {
     background-color: var(--rosa);
@@ -320,6 +325,52 @@ form h1 {
 .boton:disabled {
     opacity: 0.7;
     cursor: wait;
+}
+
+/* ---------- Ingreso con Google (aparece solo si la tienda lo activó) ---------- */
+.google {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin-top: 14px;
+}
+
+.google[hidden] {
+    display: none;
+}
+
+.google__o {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--texto-suave);
+}
+
+.google__o::before,
+.google__o::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--borde);
+}
+
+.google__boton {
+    display: flex;
+    justify-content: center;
+    min-height: 44px;
+}
+
+.google__nota {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    color: var(--texto-suave);
+    text-align: center;
 }
 
 .cambiar-form {

@@ -28,18 +28,22 @@ if (Number.isInteger(proxies) && proxies > 0) app.set('trust proxy', proxies);
 // Los scripts dentro de cada página siguen permitidos ('unsafe-inline'); lo que se bloquea es que otra web
 // incruste la tienda, que se envíen formularios a otros sitios y que se cargue código desde dominios no listados.
 const CDN = ['https://cdn.jsdelivr.net', 'https://cdnjs.cloudflare.com'];
+// El botón de Google (https://accounts.google.com/gsi/) solo se permite cuando el ingreso con Google está activado.
+const GSI = config.GOOGLE_CLIENT_ID ? 'https://accounts.google.com/gsi/' : null;
+const paraGoogle = (sufijo) => (GSI ? [GSI + sufijo] : []);
 app.use(helmet({
   crossOriginEmbedderPolicy: false,
   contentSecurityPolicy: {
     useDefaults: false,
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", ...CDN],
+      scriptSrc: ["'self'", "'unsafe-inline'", ...CDN, ...paraGoogle('client')],
       scriptSrcAttr: ["'unsafe-inline'"],
-      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://cdn-uicons.flaticon.com', ...CDN],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://cdn-uicons.flaticon.com', ...CDN, ...paraGoogle('style')],
       fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://cdn-uicons.flaticon.com', ...CDN],
       imgSrc: ["'self'", 'data:', 'blob:'],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", ...paraGoogle('')],
+      frameSrc: ["'self'", ...paraGoogle('')],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
@@ -133,7 +137,8 @@ const VER_CLIENTES = ['clientes.ver', 'ventas.ver', 'ventas.crear', 'reportes.ve
 
 const permisos = {
   '/api/user': (req, res, next) => {
-    const publica = req.method === 'POST' && ['/', '/login', '/login/2fa', '/Codigo/Verificar', '/verificar-codigo/code', '/verificar-correo', '/reenviar-verificacion', '/logout'].includes(req.path);
+    if (req.method === 'GET' && req.path === '/google/config') return next();
+    const publica = req.method === 'POST' && ['/', '/login', '/login/2fa', '/google', '/Codigo/Verificar', '/verificar-codigo/code', '/verificar-correo', '/reenviar-verificacion', '/logout'].includes(req.path);
     if (publica) return req.path === '/' ? sinRolPropio(req, res, next) : next();
     if (req.method === 'GET' && req.path === '/') return acceso.administrador(req, res, next);
     if (req.method === 'DELETE') return acceso.administrador(req, res, next);
@@ -175,6 +180,7 @@ const permisos = {
 
 app.post('/api/user/login', intentosDeIngreso);
 app.post('/api/user/login/2fa', intentosDeIngreso);
+app.post('/api/user/google', intentosDeIngreso);
 app.post('/api/user/Codigo/Verificar', intentosDeIngreso);
 app.post('/api/user/verificar-codigo/code', intentosDeIngreso);
 app.post('/api/user/verificar-correo', intentosDeIngreso);

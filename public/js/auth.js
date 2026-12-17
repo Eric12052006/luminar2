@@ -5,6 +5,8 @@ class AuthController {
             register: '/api/user',
             login: '/api/user/login',
             login2fa: '/api/user/login/2fa',
+            google: '/api/user/google',
+            googleConfig: '/api/user/google/config',
             createClient: '/api/client' // Ruta para crear cliente
         };
 
@@ -20,6 +22,8 @@ class AuthController {
 
         // Ticket de cinco minutos que entrega el servidor cuando la cuenta pide un segundo paso; nunca se guarda en el navegador.
         this.ticket2fa = null;
+        // Verdadero cuando la tienda activó el ingreso con Google y el botón de Google ya cargó.
+        this.googleActivo = false;
 
         document.addEventListener('DOMContentLoaded', () => this.initializeEventListeners());
     }
@@ -42,6 +46,7 @@ class AuthController {
                 if (campo) setTimeout(() => campo.focus(), 50);
             }
         };
+        this.mostrarFormulario = mostrar;
         document.getElementById('signUp')?.addEventListener('click', () => mostrar(true, true));
         document.getElementById('signIn')?.addEventListener('click', () => mostrar(false, true));
         document.querySelectorAll('[data-ir]').forEach((boton) => {
@@ -69,12 +74,94 @@ class AuthController {
 
         registerForm.addEventListener('submit', (e) => this.handleRegister(e));
         loginForm.addEventListener('submit', (e) => this.handleLogin(e));
+        this.iniciarGoogle();
         document.getElementById('login-volver')?.addEventListener('click', () => {
             document.getElementById('login-password').value = '';
             this.mostrarPaso(1);
             this.showNotice('login', '', 'error');
             document.getElementById('login-email').focus();
         });
+    }
+
+    // ---------- Ingreso con Google (solo clientes; el botón aparece si la tienda lo activó) ----------
+    async iniciarGoogle() {
+        let clientId = null;
+        try {
+            const respuesta = await fetch(this.API_ROUTES.googleConfig, { headers: { Accept: 'application/json' } });
+            if (respuesta.ok) clientId = (await respuesta.json()).client_id;
+        } catch (_) { /* sin conexión o sin Google: queda el ingreso con contraseña */ }
+        if (!clientId) return;
+        try {
+            await this.cargarGoogle();
+        } catch (_) {
+            return; // el botón de Google no cargó (bloqueador, sin conexión): el ingreso con contraseña sigue igual
+        }
+        window.google.accounts.id.initialize({
+            client_id: clientId,
+            callback: (respuesta) => this.handleGoogle(respuesta.credential),
+            auto_select: false,
+            cancel_on_tap_outside: true
+        });
+        this.googleActivo = true;
+        document.querySelectorAll('[data-google]').forEach((bloque) => {
+            bloque.hidden = false;
+            const ancho = Math.min(280, Math.max(200, Math.floor(bloque.clientWidth)));
+            window.google.accounts.id.renderButton(bloque.querySelector('.google__boton'), {
+                type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'es', width: ancho
+            });
+        });
+    }
+
+    cargarGoogle() {
+        if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve();
+        return new Promise((resolver, rechazar) => {
+            const script = document.createElement('script');
+            script.src = 'https://accounts.google.com/gsi/client';
+            script.async = true;
+            script.onload = resolver;
+            script.onerror = rechazar;
+            document.head.append(script);
+        });
+    }
+
+    // Google entregó la credencial de la persona; el servidor la verifica y abre la sesión (o dice qué falta).
+    async handleGoogle(credencial) {
+        // Se actúa sobre el formulario que la persona está viendo: ingreso o registro.
+        const registro = document.getElementById('container').classList.contains('active');
+        const formulario = registro ? 'register' : 'login';
+        this.showNotice(formulario, '', 'error');
+        this.clearFieldError('register-politicas');
+        const cuerpo = { credential: credencial };
+        // Quien está en "Crear cuenta" y marcó la casilla de las políticas acepta con ese gesto; en "Iniciar sesión" nunca se acepta por la persona.
+        if (registro && document.getElementById('register-politicas').checked) cuerpo.acepta_politicas = true;
+        this.showNotice(formulario, 'Verificando con Google...', 'info');
+        try {
+            const response = await fetch(this.API_ROUTES.google, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify(cuerpo)
+            });
+            const data = await this.readJson(response);
+            if (!response.ok) throw new Error(data.message || 'No se pudo ingresar con Google.');
+
+            if (data.requiere_aceptacion) {
+                // Todavía no hay cuenta con ese correo: se crea solo si la persona acepta las políticas.
+                this.showNotice(formulario, '', 'error');
+                if (!registro) {
+                    this.mostrarFormulario(true, false);
+                    this.showNotice('register', `No encontramos una cuenta con ${data.correo_electronico}. Para crearla con Google, marca la casilla de las políticas y vuelve a tocar «Continuar con Google».`, 'info');
+                } else {
+                    this.showFieldError('register-politicas', 'Marca esta casilla para crear tu cuenta con Google.');
+                }
+                document.getElementById('register-politicas').focus();
+                return;
+            }
+
+            this.saveUserData(data);
+            this.handleAuthSuccess(formulario, data, data.nuevo ? 'Cuenta creada con Google. Entrando...' : 'Inicio de sesión correcto. Entrando...');
+        } catch (error) {
+            this.showNotice(formulario, this.friendlyMessage(error), 'error');
+        }
     }
 
     // ---------- Mensajes ----------
@@ -302,6 +389,8 @@ class AuthController {
     // El formulario de ingreso tiene dos pantallas: 1 = correo y contraseña, 2 = código de la verificación en dos pasos.
     mostrarPaso(paso) {
         document.querySelectorAll('#login-form [data-paso]').forEach((nodo) => { nodo.hidden = Number(nodo.dataset.paso) !== paso; });
+        // El ingreso con Google es solo para clientes: no se ofrece en el segundo paso del personal.
+        document.querySelectorAll('#login-form [data-google]').forEach((bloque) => { bloque.hidden = paso !== 1 || !this.googleActivo; });
         document.getElementById('titulo-login').textContent = paso === 2 ? 'Verifica que eres tú' : 'Iniciar sesión';
         const boton = document.getElementById('login');
         boton.textContent = paso === 2 ? 'Verificar' : 'Iniciar sesión';
@@ -384,5 +473,5 @@ class AuthController {
     }
 }
 
-// Inicializar el controlador
-new AuthController();
+// Inicializar el controlador (queda en window para poder probar las pantallas desde la consola del navegador)
+window.luminarAuth = new AuthController();

@@ -14,6 +14,10 @@ if (!JWT_SECRET || JWT_SECRET.length < 32) {
   JWT_SECRET = require('crypto').randomBytes(32).toString('hex');
 }
 
+// Claves públicas con las que Google firma las credenciales del ingreso con Google. En producción siempre las de Google;
+// fuera de producción se pueden cambiar (las pruebas automáticas usan un "Google" de mentira en un puerto local).
+const URL_CLAVES_GOOGLE = 'https://www.googleapis.com/oauth2/v3/certs';
+
 module.exports = {
   NODE_ENV,
   PORT: process.env.PORT || 5000,
@@ -33,6 +37,9 @@ module.exports = {
   VERIFICAR_CORREO: process.env.VERIFICAR_CORREO ? process.env.VERIFICAR_CORREO === 'si' : NODE_ENV === 'production',
   // Correo de la tienda: recibe el aviso de cada pedido nuevo hecho por un cliente (opcional).
   CORREO_TIENDA: process.env.CORREO_TIENDA || '',
+  // Ingreso con Google, solo para clientes. Se activa al poner aquí el ID de cliente de Google; sin él no aparece el botón.
+  GOOGLE_CLIENT_ID: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+  GOOGLE_JWKS_URL: NODE_ENV === 'production' ? URL_CLAVES_GOOGLE : (process.env.GOOGLE_JWKS_URL || URL_CLAVES_GOOGLE),
   // Fecha de la última actualización de las políticas de uso y de privacidad (la que muestran las dos páginas).
   // Se guarda con cada aceptación. Si cambias el texto de las políticas, cambia esta fecha y la de las páginas.
   VERSION_POLITICAS: '2026-12-15',

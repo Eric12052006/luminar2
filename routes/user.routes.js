@@ -16,6 +16,7 @@ const { actorDe } = require('../utils/historial');
 const bitacora = require('../utils/bitacora');
 const consentimiento = require('../utils/consentimiento');
 const segundoFactor = require('../utils/segundoFactor');
+const google = require('../utils/google');
 const { huellaDeClave } = require('../utils/huella');
 
 const CLAVE_VALIDA = (c) => typeof c === 'string' && c.length >= 8 && c.length <= 128 && /[A-Za-z]/.test(c) && /\d/.test(c);
@@ -42,7 +43,7 @@ module.exports = (models) => {
   const recortar = (valor, largo) => (typeof valor === 'string' ? valor.trim().slice(0, largo) : '');
   const { Op } = require('sequelize');
   // Lo que nunca sale por la API: la contraseña, el enlace de confirmación y todo lo interno de la verificación en dos pasos.
-  const INTERNOS = ['contrasena', 'verificacion_hash', 'verificacion_vence', 'totp_secreto', 'totp_ultimo_paso', 'totp_fallos', 'totp_bloqueo'];
+  const INTERNOS = ['contrasena', 'verificacion_hash', 'verificacion_vence', 'totp_secreto', 'totp_ultimo_paso', 'totp_fallos', 'totp_bloqueo', 'google_sub'];
   const sinClave = { exclude: INTERNOS };
 
   const transporter = nodemailer.createTransport({
@@ -109,6 +110,87 @@ module.exports = (models) => {
       ? { ok: false, status: 429, message: 'Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.' }
       : { ok: false, status: 401, message: 'Código incorrecto o ya usado' };
   }
+
+  // ---------- Ingreso con Google (solo clientes) ----------
+  const esUnicidad = (error) => !!error && error.name === 'SequelizeUniqueConstraintError';
+
+  // Cuenta de cliente creada desde Google: ya con el correo confirmado (lo confirmó Google), con su ficha y con la constancia
+  // de que aceptó las políticas. Su contraseña es un valor al azar que nadie conoce: entra por Google, o pide una nueva con «¿Olvidaste tu contraseña?».
+  async function crearCuentaDeGoogle(persona) {
+    const claveInutilizable = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+    return sequelize.transaction(async (transaction) => {
+      const user = await User.create({
+        nombre: persona.nombre,
+        apellido: persona.apellido,
+        correo_electronico: persona.correo,
+        contrasena: claveInutilizable,
+        rol_id: 1,
+        permisos: null,
+        fecha_registro: new Date(),
+        estado: 'activo',
+        correo_verificado: true,
+        google_sub: persona.sub,
+      }, { transaction });
+      // Si la tienda ya tenía una ficha con ese correo (una venta en mostrador, por ejemplo), se usa esa.
+      const ficha = await Client.findOne({ where: porCorreo(persona.correo), transaction })
+        || await Client.create({ nombre: persona.nombre, apellido: persona.apellido, correo_electronico: persona.correo, telefono: null, direccion: null, fecha_registro: new Date() }, { transaction });
+      await consentimiento.registrar(models, { usuario_id: user.usuario_id, cliente_id: ficha.cliente_id, correo: persona.correo, origen: 'google' }, transaction);
+      return user;
+    });
+  }
+
+  // La pantalla de ingreso pregunta si hay botón de Google y con qué ID de cliente (no es un secreto).
+  router.get('/google/config', (req, res) => res.json({ client_id: config.GOOGLE_CLIENT_ID || null }));
+
+  router.post('/google', async (req, res) => {
+    try {
+      if (!google.activo()) return res.status(404).json({ message: 'El ingreso con Google no está activado' });
+      if (typeof req.body.credential !== 'string' || !req.body.credential) return res.status(400).json({ message: 'Falta la credencial de Google' });
+      let persona;
+      try {
+        persona = await google.verificarCredencial(req.body.credential);
+      } catch (error) {
+        if (!(error instanceof google.ErrorGoogle)) throw error;
+        if (error.codigo === 'servicio') {
+          console.error(error.message);
+          return res.status(503).json({ message: 'No pudimos comunicarnos con Google. Inténtalo de nuevo en un momento.' });
+        }
+        // Sin pistas sobre qué falló: quien prueba credenciales falsas no debe aprender nada.
+        return res.status(401).json({ message: 'No pudimos verificar tu cuenta de Google. Inténtalo de nuevo.' });
+      }
+
+      let user = await User.findOne({ where: { google_sub: persona.sub } });
+      let nuevo = false;
+      if (!user) {
+        // Un correo que ya tiene cuenta con contraseña no se une solo a Google: quien tenga el correo ingresa con su contraseña.
+        if (await User.findOne({ where: porCorreo(persona.correo) })) {
+          return res.status(409).json({ message: 'Ya existe una cuenta con ese correo. Ingresa con tu contraseña.' });
+        }
+        // Una cuenta nueva exige aceptar las políticas de forma expresa: sin eso solo se responde quién es y no se crea nada.
+        if (req.body.acepta_politicas !== true) {
+          return res.json({ requiere_aceptacion: true, correo_electronico: persona.correo, nombre: persona.nombre });
+        }
+        try {
+          user = await crearCuentaDeGoogle(persona);
+          nuevo = true;
+        } catch (error) {
+          if (!esUnicidad(error)) throw error;
+          // Otra pulsación (o pestaña) acaba de crearla: se entra con esa. Si no es la misma persona, el correo ya estaba tomado.
+          user = await User.findOne({ where: { google_sub: persona.sub } });
+          if (!user) return res.status(409).json({ message: 'Ya existe una cuenta con ese correo. Ingresa con tu contraseña.' });
+        }
+      }
+      if (user.rol_id !== 1) return res.status(403).json({ message: 'El ingreso con Google es solo para clientes. Ingresa con tu correo y tu contraseña.' });
+      if (user.estado !== 'activo') return res.status(403).json({ message: 'Tu cuenta está inactiva. Contacta a la tienda.' });
+      const token = abrirSesion(res, user);
+      await user.update({ ultimo_acceso: new Date() });
+      const cuerpo = await respuestaDeIngreso(user, token);
+      res.status(nuevo ? 201 : 200).json(nuevo ? { ...cuerpo, nuevo: true } : cuerpo);
+    } catch (error) {
+      console.error('Error en el ingreso con Google:', error);
+      res.status(500).json({ message: 'No se pudo ingresar con Google' });
+    }
+  });
 
   // ---------- Ingreso y salida ----------
   router.post('/login', async (req, res) => {
