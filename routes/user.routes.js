@@ -1,6 +1,6 @@
 // Usuarios: registro, ingreso, perfil y recuperación de contraseña.
 const crypto = require('crypto');
-const { entero } = require('../utils/valores');
+const { entero, enteroPositivo } = require('../utils/valores');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
@@ -21,7 +21,7 @@ const INTENTOS_MAXIMOS = 5;
 // Pedir enlaces de recuperación: 5 por IP cada 15 minutos.
 const limiteRecuperacion = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 5,
+  limit: enteroPositivo(process.env.LIMITE_RECUPERACION, 5),
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'Pediste demasiados enlaces. Espera 15 minutos e inténtalo de nuevo.' },

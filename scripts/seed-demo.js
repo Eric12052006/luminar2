@@ -4,12 +4,14 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const bcrypt = require('bcryptjs');
-const { Sequelize } = require('sequelize');
+const { crearConexion } = require('../utils/conexion');
+const { prepararBase } = require('../utils/migraciones');
+const { asegurarAdmin } = require('../utils/admin');
 
-const sequelize = new Sequelize({ dialect: 'sqlite', storage: 'revision-local.sqlite', logging: false });
-const models = require('../models/init-models')(sequelize);
-const { Role, User, Client, Category, Product, Order, OrderDetail, Payment } = models;
+// Solo para bases SQLite locales; el archivo se elige con DB_STORAGE (por defecto revision-local.sqlite).
+process.env.DB_DIALECT = 'sqlite';
+const { sequelize, models } = crearConexion();
+const { Client, Category, Product, Order, OrderDetail, Payment } = models;
 
 // ---------- Imágenes: prendas dibujadas en SVG ----------
 const oscuro = (hex, f = 0.72) => '#' + hex.slice(1).match(/../g).map((h) => Math.round(parseInt(h, 16) * f).toString(16).padStart(2, '0')).join('');
@@ -65,11 +67,8 @@ const CLIENTES = [
 ];
 
 (async () => {
-  await sequelize.sync();
+  await prepararBase({ sequelize, models, log: () => {} });
   const carpeta = path.join(__dirname, '../public/images');
-  for (const [rol_id, nombre_rol] of [[1, 'Cliente'], [2, 'Vendedor'], [3, 'Administrador']]) {
-    await Role.findOrCreate({ where: { rol_id }, defaults: { rol_id, nombre_rol } });
-  }
 
   const categorias = {};
   for (const nombre_categoria of CATEGORIAS) {
@@ -124,16 +123,8 @@ const CLIENTES = [
     }
   }
 
-  const correo = process.env.ADMIN_EMAIL;
-  const clave = process.env.ADMIN_PASSWORD;
-  if (!correo || !clave) throw new Error('Falta ADMIN_EMAIL o ADMIN_PASSWORD en .env');
-  const contrasena = await bcrypt.hash(clave, 10);
-  const [admin, creada] = await User.findOrCreate({
-    where: { correo_electronico: correo },
-    defaults: { nombre: 'Eric', apellido: 'Administrador', correo_electronico: correo, contrasena, rol_id: 3, estado: 'activo' },
-  });
-  if (!creada) await admin.update({ contrasena, rol_id: 3, estado: 'activo' });
+  const { usuario, creada } = await asegurarAdmin(models, { correo: process.env.ADMIN_EMAIL, clave: process.env.ADMIN_PASSWORD });
 
-  console.log(`Prendas nuevas: ${nuevos} de ${PRENDAS.length}. Administrador: ${correo} (${creada ? 'creado' : 'actualizado'}).`);
+  console.log(`Prendas nuevas: ${nuevos} de ${PRENDAS.length}. Administrador: ${usuario.correo_electronico} (${creada ? 'creado' : 'actualizado'}).`);
   await sequelize.close();
 })().catch((e) => { console.error('Error:', e.message); process.exit(1); });

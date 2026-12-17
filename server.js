@@ -2,11 +2,10 @@
 const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
-const { entero } = require('./utils/valores');
+const { entero, enteroPositivo } = require('./utils/valores');
 const { porCorreo } = require('./utils/correo');
 const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
-const { Sequelize } = require('sequelize');
 const config = require('./config');
 const crearAcceso = require('./middleware/acceso');
 
@@ -14,17 +13,8 @@ const app = express();
 app.disable('x-powered-by');
 
 // ---------- Base de datos ----------
-const esSqlite = config.DB_DIALECT === 'sqlite';
-const sequelize = new Sequelize(config.DB_NAME, config.DB_USER, config.DB_PASSWORD, {
-  host: config.DB_HOST,
-  port: config.DB_PORT,
-  dialect: config.DB_DIALECT,
-  storage: esSqlite ? 'revision-local.sqlite' : undefined,
-  logging: false,
-  pool: { max: 5, min: 0, acquire: 30000, idle: 10000 },
-});
-const models = require('./models/init-models')(sequelize);
-models.sequelize = sequelize; // las rutas de órdenes lo usan para abrir transacciones
+const { sequelize, models } = require('./utils/conexion').crearConexion();
+const { prepararBase } = require('./utils/migraciones');
 const acceso = crearAcceso(models);
 const { CLIENTE, VENDEDOR, ADMIN } = acceso;
 
@@ -62,6 +52,17 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Para que el alojamiento sepa si la tienda está viva (y llega a su base de datos).
+app.get('/healthz', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    await sequelize.query('SELECT 1');
+    res.json({ estado: 'ok' });
+  } catch (error) {
+    res.status(503).json({ estado: 'sin conexión a la base de datos' });
+  }
+});
+
 // Límites de peticiones a la API por IP (las páginas y los archivos no cuentan). Se cuentan en memoria y se reinician con el servidor.
 const limite = (windowMs, max, mensaje, saltar) => rateLimit({
   windowMs, limit: max, standardHeaders: true, legacyHeaders: false, skip: saltar, message: { message: mensaje },
@@ -69,11 +70,10 @@ const limite = (windowMs, max, mensaje, saltar) => rateLimit({
 const escribe = (req) => !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
 // Por defecto 300 peticiones por minuto en total, 60 de ellas para guardar cambios (crear, editar o borrar).
 // Se pueden cambiar con LIMITE_PETICIONES y LIMITE_ESCRITURAS en .env (por ejemplo, una tienda con muchos vendedores en la misma red).
-const numero = (valor, porDefecto) => (Number.isInteger(Number(valor)) && Number(valor) > 0 ? Number(valor) : porDefecto);
-app.use('/api', limite(60 * 1000, numero(process.env.LIMITE_PETICIONES, 300), 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.'));
-app.use('/api', limite(60 * 1000, numero(process.env.LIMITE_ESCRITURAS, 60), 'Estás guardando cambios muy rápido. Espera un minuto e inténtalo de nuevo.', (req) => !escribe(req)));
+app.use('/api', limite(60 * 1000, enteroPositivo(process.env.LIMITE_PETICIONES, 300), 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.'));
+app.use('/api', limite(60 * 1000, enteroPositivo(process.env.LIMITE_ESCRITURAS, 60), 'Estás guardando cambios muy rápido. Espera un minuto e inténtalo de nuevo.', (req) => !escribe(req)));
 // Crear cuentas: 20 por hora desde la misma IP.
-app.post('/api/user', limite(60 * 60 * 1000, 20, 'Se crearon demasiadas cuentas desde esta conexión. Inténtalo más tarde.'));
+app.post('/api/user', limite(60 * 60 * 1000, enteroPositivo(process.env.LIMITE_CUENTAS, 20), 'Se crearon demasiadas cuentas desde esta conexión. Inténtalo más tarde.'));
 app.use((req, res, next) => { req.models = models; next(); });
 app.use(acceso.identificar);
 
@@ -119,7 +119,7 @@ async function miOrdenPorCuerpo(req, res, next) {
 
 const intentosDeIngreso = rateLimit({
   windowMs: 60 * 1000,
-  limit: 10,
+  limit: enteroPositivo(process.env.LIMITE_INGRESOS, 10),
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.' },
@@ -269,38 +269,8 @@ app.use((err, req, res, next) => {
 // ---------- Arranque ----------
 async function iniciar() {
   try {
-    await sequelize.authenticate();
-    // Solo crea las tablas que faltan. Modificar tablas existentes es opcional (DB_SYNC_ALTER=si) porque
-    // puede borrar datos; para cambios de estructura en producción conviene usar migraciones.
-    await sequelize.sync(process.env.DB_SYNC_ALTER === 'si' ? { alter: true } : {});
-    // Bases creadas antes de guardar la talla y el color de cada prenda del pedido: se agregan esas dos columnas.
-    const consultas = sequelize.getQueryInterface();
-    const columnasDetalle = await consultas.describeTable('Order_Details');
-    for (const columna of ['talla', 'color']) {
-      if (!columnasDetalle[columna]) await consultas.addColumn('Order_Details', columna, { type: require('sequelize').DataTypes.STRING(50), allowNull: true });
-    }
-    // Bases creadas antes de los permisos por usuario: se agrega la columna con la lista de permisos.
-    const columnasUsuario = await consultas.describeTable('Usuarios');
-    if (!columnasUsuario.permisos) await consultas.addColumn('Usuarios', 'permisos', { type: require('sequelize').DataTypes.TEXT, allowNull: true });
-    // Bases creadas antes de confirmar el correo: se agregan las columnas; las cuentas que ya existían quedan confirmadas.
-    if (!columnasUsuario.correo_verificado) await consultas.addColumn('Usuarios', 'correo_verificado', { type: require('sequelize').DataTypes.BOOLEAN, allowNull: false, defaultValue: true });
-    if (!columnasUsuario.verificacion_hash) await consultas.addColumn('Usuarios', 'verificacion_hash', { type: require('sequelize').DataTypes.STRING(64), allowNull: true });
-    if (!columnasUsuario.verificacion_vence) await consultas.addColumn('Usuarios', 'verificacion_vence', { type: require('sequelize').DataTypes.DATE, allowNull: true });
-    // Bases creadas antes del vencimiento de pedidos: se agrega la columna con la fecha límite de pago.
-    const columnasOrden = await consultas.describeTable('Ordenes');
-    if (!columnasOrden.vence_en) await consultas.addColumn('Ordenes', 'vence_en', { type: require('sequelize').DataTypes.DATE, allowNull: true });
-    // Bases creadas antes de la clave de un solo uso de los pedidos: se agrega la columna y su índice único.
-    if (!columnasOrden.clave_unica) await consultas.addColumn('Ordenes', 'clave_unica', { type: require('sequelize').DataTypes.STRING(64), allowNull: true });
-    const indicesOrden = await consultas.showIndex('Ordenes');
-    if (!indicesOrden.some((i) => i.name === 'ordenes_clave_unica')) await consultas.addIndex('Ordenes', ['clave_unica'], { unique: true, name: 'ordenes_clave_unica' });
-    // Bases creadas antes del stock por talla: cada prenda recibe sus variantes (su stock se reparte entre las tallas de su lista).
-    const repartidas = await require('./utils/variantes').rellenar(models);
-    if (repartidas) console.log(`Stock por talla: ${repartidas} prendas pasaron a tener variantes (revisa el reparto en Productos).`);
-    // La lista de tallas de una prenda ahora admite hasta 40 caracteres (antes 10); en MySQL hay que ensancharla.
-    if (['mysql', 'mariadb'].includes(sequelize.getDialect())) {
-      try { await consultas.changeColumn('Productos', 'talla', { type: require('sequelize').DataTypes.STRING(40), allowNull: true }); }
-      catch (error) { console.error('No se pudo ensanchar Productos.talla:', error.message); }
-    }
+    // Crea la base si es nueva o la actualiza con las migraciones que falten (ver utils/migraciones.js).
+    await prepararBase({ sequelize, models, alter: process.env.DB_SYNC_ALTER === 'si' });
     // Niveles de acceso que usa la aplicación (1 solo tienda, 2 panel con permisos, 3 administrador); sin ellos no se puede crear ningún usuario.
     for (const [rol_id, nombre_rol] of [[CLIENTE, 'Cliente'], [VENDEDOR, 'Vendedor'], [ADMIN, 'Administrador']]) {
       await models.Role.findOrCreate({ where: { rol_id }, defaults: { rol_id, nombre_rol } });

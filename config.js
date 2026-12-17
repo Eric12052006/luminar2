@@ -24,6 +24,8 @@ module.exports = {
   DB_USER: process.env.DB_USER || '',
   DB_PASSWORD: process.env.DB_PASSWORD || '',
   DB_NAME: process.env.DB_NAME || 'luminar',
+  // Archivo de la base cuando DB_DIALECT=sqlite (solo para probar en local).
+  DB_STORAGE: process.env.DB_STORAGE || 'revision-local.sqlite',
   EMAIL_USER: process.env.EMAIL_USER || '',
   EMAIL_PASS: process.env.EMAIL_PASS || '',
   // Quien se registra solo debe confirmar su correo antes de ingresar. Por defecto se exige en producción;
