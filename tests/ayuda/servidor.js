@@ -149,6 +149,7 @@ async function crearServidor({ admin = true, demo = false, preparar, env = {} } 
       const cliente = servidor.nueva();
       const c = await cliente.post('/api/user', { nombre: 'Camila', apellido: 'Cliente', correo_electronico: CUENTAS.cliente.correo, contrasena: CUENTAS.cliente.clave, telefono: '3001112233', direccion: 'Calle 1 # 2-3, Bogotá', acepta_politicas: true });
       if (c.s !== 201) throw new Error(`No se creó la clienta: ${c.s} ${c.texto}`);
+      cliente.perfil = c.j;
       return { admin, vendedor: await servidor.entrar(CUENTAS.vendedor), cliente };
     },
     async detener() {

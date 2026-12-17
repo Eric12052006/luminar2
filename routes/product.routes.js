@@ -1,11 +1,10 @@
 // Productos: la consulta es pública; crear, editar y borrar es solo del personal (lo controla server.js).
-const fs = require('fs');
 const { entero } = require('../utils/valores');
-const path = require('path');
 const express = require('express');
 const { Op, where, fn, col } = require('sequelize');
 const subida = require('../middleware/subida');
 const { MAX_TALLAS, opciones, leerTallas, repartir, guardarTallas } = require('../utils/variantes');
+const { tipoDe, guardarImagen, borrarImagen, MENSAJE_FORMATO } = require('../utils/imagenes');
 
 // Solo estos campos se pueden escribir desde el formulario.
 const ESTADOS = ['activo', 'inactivo', 'agotado'];
@@ -70,7 +69,6 @@ function ajustarEstado(datos, actual) {
 module.exports = (models) => {
   const router = express.Router();
   const { Product, Category, OrderDetail, Cart, Wishlist, Review, Variante, sequelize } = models;
-  const borrarImagen = (archivo) => { if (archivo) fs.unlink(archivo.path, () => {}); };
   const nombreRepetido = async (nombre, exceptoId) => {
     const condiciones = [where(fn('lower', col('nombre_producto')), nombre.toLowerCase())];
     if (exceptoId) condiciones.push({ producto_id: { [Op.ne]: exceptoId } });
@@ -102,23 +100,23 @@ module.exports = (models) => {
 
   router.post('/', subida.single('imagenes'), async (req, res) => {
     try {
+      if (req.file && !tipoDe(req.file.buffer)) return res.status(400).json({ message: MENSAJE_FORMATO });
       const { datos, error } = revisarFormulario(req.body, true);
-      if (error) { borrarImagen(req.file); return res.status(400).json({ message: error }); }
-      if (!(await Category.findByPk(datos.categoria_id))) { borrarImagen(req.file); return res.status(400).json({ message: 'La categoría elegida no existe' }); }
-      if (await nombreRepetido(datos.nombre_producto)) { borrarImagen(req.file); return res.status(409).json({ message: 'Ya existe una prenda con ese nombre' }); }
+      if (error) { return res.status(400).json({ message: error }); }
+      if (!(await Category.findByPk(datos.categoria_id))) { return res.status(400).json({ message: 'La categoría elegida no existe' }); }
+      if (await nombreRepetido(datos.nombre_producto)) { return res.status(409).json({ message: 'Ya existe una prenda con ese nombre' }); }
       // Sin stock por talla, el total se reparte entre las tallas de la lista (o queda en una sola, "talla única").
       const { stock_tallas, ...campos } = datos;
       const mapa = stock_tallas || repartir(datos.cantidad_stock, opciones(datos.talla));
       ajustarEstado(campos, null);
-      const imagenes = req.file ? `/images/${req.file.filename}` : null;
       const producto = await sequelize.transaction(async (transaction) => {
+        const imagenes = req.file ? await guardarImagen(models, req.file.buffer, transaction) : null;
         const nuevo = await Product.create({ ...campos, imagenes, fecha_creacion: new Date() }, { transaction });
         await guardarTallas(models, nuevo, mapa, transaction);
         return nuevo;
       });
       res.status(201).json(await leer(producto.producto_id));
     } catch (error) {
-      borrarImagen(req.file);
       console.error('Error al crear producto:', error);
       res.status(500).json({ message: 'No se pudo crear la prenda' });
     }
@@ -126,16 +124,15 @@ module.exports = (models) => {
 
   router.put('/:id', subida.single('imagenes'), async (req, res) => {
     try {
+      if (req.file && !tipoDe(req.file.buffer)) return res.status(400).json({ message: MENSAJE_FORMATO });
       const producto = await Product.findByPk(req.params.id);
-      if (!producto) { borrarImagen(req.file); return res.status(404).json({ message: 'Producto no encontrado' }); }
+      if (!producto) { return res.status(404).json({ message: 'Producto no encontrado' }); }
       const { datos, error } = revisarFormulario(req.body, false);
-      if (error) { borrarImagen(req.file); return res.status(400).json({ message: error }); }
+      if (error) { return res.status(400).json({ message: error }); }
       if (datos.categoria_id !== undefined && !(await Category.findByPk(datos.categoria_id))) {
-        borrarImagen(req.file);
         return res.status(400).json({ message: 'La categoría elegida no existe' });
       }
       if (datos.nombre_producto && (await nombreRepetido(datos.nombre_producto, producto.producto_id))) {
-        borrarImagen(req.file);
         return res.status(409).json({ message: 'Ya existe una prenda con ese nombre' });
       }
       // Cambiar el total o las tallas por separado solo se entiende en una prenda de una sola talla.
@@ -145,12 +142,10 @@ module.exports = (models) => {
         const variantes = await Variante.findAll({ where: { producto_id: producto.producto_id }, order: [['variante_id', 'ASC']] });
         const tallasActuales = variantes.map((v) => v.talla).filter(Boolean).join(',');
         if (campos.talla !== undefined && (campos.talla || '') !== tallasActuales) {
-          borrarImagen(req.file);
           return res.status(400).json({ message: 'Para cambiar las tallas indica también las unidades de cada una' });
         }
         if (campos.cantidad_stock !== undefined && campos.cantidad_stock !== producto.cantidad_stock) {
           if (variantes.length > 1) {
-            borrarImagen(req.file);
             return res.status(400).json({ message: 'Esta prenda tiene stock por talla: indica las unidades de cada talla' });
           }
           mapa = { [variantes.length ? variantes[0].talla : '']: campos.cantidad_stock };
@@ -158,14 +153,15 @@ module.exports = (models) => {
       }
       ajustarEstado(campos, producto);
       // Si llega una imagen nueva se usa; si no, se conserva la actual.
-      const imagenes = req.file ? `/images/${req.file.filename}` : producto.imagenes;
+      const anterior = producto.imagenes;
       await sequelize.transaction(async (transaction) => {
+        const imagenes = req.file ? await guardarImagen(models, req.file.buffer, transaction) : producto.imagenes;
         await producto.update({ ...campos, imagenes, fecha_modificacion: new Date() }, { transaction });
         if (mapa) await guardarTallas(models, producto, mapa, transaction);
+        if (req.file) await borrarImagen(models, anterior, transaction);
       });
       res.json(await leer(producto.producto_id));
     } catch (error) {
-      borrarImagen(req.file);
       console.error('Error al actualizar producto:', error);
       res.status(500).json({ message: 'No se pudo actualizar la prenda' });
     }
@@ -187,6 +183,7 @@ module.exports = (models) => {
         await Wishlist.destroy(donde);
         if (Review) await Review.destroy(donde);
         await producto.destroy({ transaction });
+        await borrarImagen(models, producto.imagenes, transaction);
       });
       res.json({ message: 'Producto eliminado correctamente' });
     } catch (error) {

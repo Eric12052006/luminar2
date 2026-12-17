@@ -7,5 +7,11 @@ npm-debug.log
 *.sqlite
 *.sqlite-journal
 *.db
+# Fotos subidas durante las pruebas locales (las de la tienda viven en la base de datos)
+public/images/*.jpg
+public/images/*.jpeg
+public/images/*.png
+public/images/*.webp
+public/images/*.gif
 *.sqlite3
 public/uploads/

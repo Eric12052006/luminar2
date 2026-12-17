@@ -37,8 +37,11 @@ class Sesion {
 
   delete(ruta) { return this.f('DELETE', ruta); }
 
-  entrar(cuenta) {
-    return this.f('POST', '/api/user/login', { correo_electronico: cuenta.correo, contrasena: cuenta.clave });
+  // Inicia sesión. Si sale bien, guarda en this.perfil lo que devolvió el servidor (usuario_id, rol_id, permisos…).
+  async entrar(cuenta) {
+    const r = await this.f('POST', '/api/user/login', { correo_electronico: cuenta.correo, contrasena: cuenta.clave });
+    if (r.s === 200) this.perfil = r.j;
+    return r;
   }
 
   // Descarga un archivo (una imagen, por ejemplo) con la sesión actual.

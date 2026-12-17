@@ -16,6 +16,7 @@ const ReviewModel = require('./review.model');
 const VarianteModel = require('./variante.model');
 const SesionCerradaModel = require('./sesionCerrada.model');
 const CodigoRecuperacionModel = require('./codigoRecuperacion.model');
+const ImagenModel = require('./imagen.model');
 
 function initModels(sequelize) {
     const Role = RoleModel(sequelize, DataTypes);
@@ -33,6 +34,7 @@ function initModels(sequelize) {
     const Variante = VarianteModel(sequelize, DataTypes);
     const SesionCerrada = SesionCerradaModel(sequelize, DataTypes);
     const CodigoRecuperacion = CodigoRecuperacionModel(sequelize, DataTypes);
+    const Imagen = ImagenModel(sequelize, DataTypes);
 
     // Definir las relaciones aquí
     Role.hasMany(User, { foreignKey: 'rol_id' });
@@ -101,6 +103,7 @@ function initModels(sequelize) {
         Variante,
         SesionCerrada,
         CodigoRecuperacion,
+        Imagen,
     };
 }
 

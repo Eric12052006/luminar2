@@ -8,6 +8,7 @@ const nodemailer = require('nodemailer');
 const { enviarCorreo, escapar, baseUrl } = require('../utils/envios');
 const config = require('../config');
 const subida = require('../middleware/subida');
+const { tipoDe, guardarImagen, borrarImagen, MENSAJE_FORMATO } = require('../utils/imagenes');
 const { abrirSesion, cerrarSesion, revocar, leerToken } = require('../middleware/acceso');
 const { normalizarCorreo, correoValido, porCorreo } = require('../utils/correo');
 const { CATALOGO, PREDETERMINADOS, guardable, efectivos } = require('../utils/permisos');
@@ -352,6 +353,7 @@ module.exports = (models) => {
       await sequelize.transaction(async (transaction) => {
         const ficha = await Client.findOne({ where: porCorreo(user.correo_electronico), transaction });
         await user.destroy({ transaction });
+        await borrarImagen(models, user.imagen_perfil, transaction);
         // La ficha de cliente se va con la cuenta, salvo que tenga pedidos que conservar en el historial.
         if (ficha && !(await Order.count({ where: { cliente_id: ficha.cliente_id }, transaction }))) {
           await Cart.destroy({ where: { cliente_id: ficha.cliente_id }, transaction });
@@ -372,11 +374,17 @@ module.exports = (models) => {
   router.post('/upload-photo/:id', subida.single('profilePhoto'), async (req, res) => {
     try {
       if (!req.file) return res.status(400).json({ message: 'No se subió ningún archivo.' });
+      if (!tipoDe(req.file.buffer)) return res.status(400).json({ message: MENSAJE_FORMATO });
       const user = await User.findByPk(req.params.id);
       if (!user) return res.status(404).json({ message: 'Usuario no encontrado' });
-      const imagen_perfil = `/images/${req.file.filename}`;
-      await user.update({ imagen_perfil });
-      res.status(200).send(`Imagen subida exitosamente. Ruta: ${imagen_perfil}`);
+      const anterior = user.imagen_perfil;
+      const imagen_perfil = await sequelize.transaction(async (transaction) => {
+        const ruta = await guardarImagen(models, req.file.buffer, transaction);
+        await user.update({ imagen_perfil: ruta }, { transaction });
+        await borrarImagen(models, anterior, transaction);
+        return ruta;
+      });
+      res.status(200).json({ message: 'Imagen subida exitosamente', imagen_perfil });
     } catch (error) {
       console.error('Error al subir la imagen:', error);
       res.status(500).json({ message: 'Error al subir la imagen' });
