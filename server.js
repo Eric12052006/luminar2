@@ -296,7 +296,8 @@ async function iniciar() {
     if (cerradasGuardadas) console.log(`Sesiones cerradas que siguen sin valer: ${cerradasGuardadas}`);
     await models.CodigoRecuperacion.destroy({ where: { vence: { [require('sequelize').Op.lt]: new Date() } } }); // códigos que ya vencieron
     require('./utils/vencimiento').vigilarPedidos(models);
-    app.listen(config.PORT, () => console.log(`Luminar listo en http://localhost:${config.PORT} (${config.NODE_ENV})`));
+    const servidor = app.listen(config.PORT, () => console.log(`Luminar listo en http://localhost:${config.PORT} (${config.NODE_ENV})`));
+    require('./utils/apagado').crearApagado({ servidor, cerrarBase: () => sequelize.close() });
   } catch (error) {
     console.error('No se pudo iniciar el servidor:', error.message);
     process.exit(1);
