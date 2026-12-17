@@ -44,6 +44,8 @@ function entornoDe(archivo, puerto, extra) {
     ADMIN_EMAIL: CUENTAS.admin.correo,
     ADMIN_PASSWORD: CUENTAS.admin.clave,
     CORREO_EN_CONSOLA: 'si',
+    // Clave fija solo para pruebas: así una sesión sigue valiendo después de reiniciar el servidor, como en una instalación real.
+    JWT_SECRET: 'clave-solo-para-pruebas-automaticas-no-es-un-secreto-0123456789',
     // Sin límites que estorben. La prueba de límites los vuelve a poner con sus valores normales (cadena vacía).
     LIMITE_PETICIONES: '1000000',
     LIMITE_ESCRITURAS: '1000000',

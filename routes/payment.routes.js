@@ -2,10 +2,11 @@
 const crypto = require('crypto');
 const express = require('express');
 const { entero } = require('../utils/valores');
+const { actorDe, registrar, pesos } = require('../utils/historial');
 const router = express.Router();
 
 module.exports = (models) => {
-    const { Payment } = models;
+    const { Payment, Order } = models;
 
     // Obtener todos los pagos
     router.get('/', async (req, res) => {
@@ -54,13 +55,17 @@ module.exports = (models) => {
             const vigente = await Payment.findOne({ where: { orden_id: orden.orden_id, estado_pago: ['pendiente', 'completado'] } });
             if (vigente) return res.status(409).json({ message: 'Este pedido ya tiene un pago registrado' });
             if (orden.estado === 'cancelada') return res.status(400).json({ message: 'No se puede pagar un pedido cancelado' });
-            const payment = await Payment.create({
-                orden_id: orden.orden_id,
-                codigo_pago: `PAG-${Date.now().toString(36).toUpperCase()}-${crypto.randomInt(1000, 10000)}`,
-                monto: orden.total,
-                metodo_pago: String(req.body.metodo_pago || '').slice(0, 50),
-                estado_pago: esCliente ? 'pendiente' : (estados.includes(req.body.estado_pago) ? req.body.estado_pago : 'completado'),
-                referencia_transaccion: String(req.body.referencia_transaccion || '').slice(0, 100) || null
+            const payment = await models.sequelize.transaction(async (transaction) => {
+                const creado = await Payment.create({
+                    orden_id: orden.orden_id,
+                    codigo_pago: `PAG-${Date.now().toString(36).toUpperCase()}-${crypto.randomInt(1000, 10000)}`,
+                    monto: orden.total,
+                    metodo_pago: String(req.body.metodo_pago || '').slice(0, 50),
+                    estado_pago: esCliente ? 'pendiente' : (estados.includes(req.body.estado_pago) ? req.body.estado_pago : 'completado'),
+                    referencia_transaccion: String(req.body.referencia_transaccion || '').slice(0, 100) || null
+                }, { transaction });
+                await registrar(models, { orden_id: orden.orden_id, tipo: 'pago', mensaje: 'Pago registrado', estado: orden.estado, detalle: [creado.metodo_pago || 'Sin método', pesos(creado.monto), creado.estado_pago].join(' · ') }, actorDe(req), transaction);
+                return creado;
             });
             res.status(201).json(payment);
         } catch (error) {
@@ -87,7 +92,14 @@ module.exports = (models) => {
             if (typeof req.body.metodo_pago === 'string' && req.body.metodo_pago.trim()) cambios.metodo_pago = req.body.metodo_pago.trim().slice(0, 50);
             if (typeof req.body.referencia_transaccion === 'string') cambios.referencia_transaccion = req.body.referencia_transaccion.trim().slice(0, 100) || null;
             if (!Object.keys(cambios).length) return res.status(400).json({ message: 'No hay cambios válidos para guardar' });
-            await payment.update(cambios);
+            const antes = payment.estado_pago;
+            await models.sequelize.transaction(async (transaction) => {
+                await payment.update(cambios, { transaction });
+                if (cambios.estado_pago && cambios.estado_pago !== antes) {
+                    const orden = await Order.findByPk(payment.orden_id, { attributes: ['orden_id', 'estado'], transaction });
+                    if (orden) await registrar(models, { orden_id: orden.orden_id, tipo: 'pago', mensaje: `El pago pasó de «${antes}» a «${cambios.estado_pago}»`, estado: orden.estado, detalle: payment.codigo_pago }, actorDe(req), transaction);
+                }
+            });
             res.json(payment);
         } catch (error) {
             res.status(500).json({

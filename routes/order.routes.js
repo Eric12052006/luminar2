@@ -4,11 +4,12 @@ const { entero } = require('../utils/valores');
 const { sincronizar, varianteDe, resolverTalla, devolverStock: devolverUnidades } = require('../utils/variantes');
 const { limiteDePago } = require('../utils/vencimiento');
 const { avisarPedido } = require('../utils/avisosPedido');
+const { actorDe, registrar, listar, mensajeEstado, mensajeCreado } = require('../utils/historial');
 const express = require('express');
 const router = express.Router();
 
 module.exports = (models) => {
-    const { Order, OrderDetail, Client, User, Product, Cart, Payment, OrderTracking, Variante } = models;
+    const { Order, OrderDetail, Client, User, Product, Cart, Payment, HistorialPedido, Variante } = models;
 
     const ESTADOS = ['pendiente', 'confirmada', 'en proceso', 'enviada', 'entregada', 'cancelada'];
     // A qué estados puede pasar un pedido. Cancelado es definitivo; un entregado solo puede cancelarse (devolución).
@@ -67,6 +68,18 @@ module.exports = (models) => {
         } catch (error) {
             console.error('Error al obtener orden:', error);
             res.status(500).json({ message: 'Error al obtener orden', error: error.message });
+        }
+    });
+
+    // Línea de tiempo del pedido. El cliente solo la ve en sus propios pedidos (lo comprueba router.param) y sin nombres del personal.
+    router.get('/:id/historial', async (req, res) => {
+        try {
+            const order = await Order.findByPk(req.params.id, { attributes: ['orden_id', 'fecha_orden'] });
+            if (!order) return res.status(404).json({ message: 'Orden no encontrada' });
+            res.json(await listar(models, order, { paraCliente: !!req.clienteId }));
+        } catch (error) {
+            console.error('Error al leer el historial del pedido:', error);
+            res.status(500).json({ message: 'No se pudo leer el historial del pedido' });
         }
     });
 
@@ -161,6 +174,8 @@ module.exports = (models) => {
                 vence_en: esCliente && estado === 'pendiente' ? limiteDePago() : null
             }, { transaction });
             await OrderDetail.bulkCreate(lineas.map((linea) => ({ ...linea, orden_id: newOrder.orden_id })), { transaction });
+            const actor = actorDe(req);
+            await registrar(models, { orden_id: newOrder.orden_id, tipo: 'creado', mensaje: mensajeCreado(actor), estado }, actor, transaction);
 
             await transaction.commit();
             res.status(201).json(newOrder);
@@ -251,17 +266,26 @@ module.exports = (models) => {
                 if (!direccion || direccion.length > 500) { await transaction.rollback(); return rechazo(res, 'La dirección de envío no es válida'); }
                 cambios.direccion_envio = direccion;
             }
+            let cambioFechas = false;
             for (const campo of ['fecha_entrega_estimada', 'fecha_entrega_real']) {
                 if (req.body[campo] === undefined) continue;
                 hayCampos = true;
                 const fecha = req.body[campo] ? new Date(req.body[campo]) : null;
                 if (fecha && Number.isNaN(fecha.getTime())) { await transaction.rollback(); return rechazo(res, 'La fecha no es válida'); }
+                if ((fecha ? fecha.getTime() : null) !== (order[campo] ? new Date(order[campo]).getTime() : null)) cambioFechas = true;
                 cambios[campo] = fecha;
             }
             if (!hayCampos) { await transaction.rollback(); return rechazo(res, 'No hay cambios válidos que aplicar'); }
 
             const estadoAnterior = order.estado;
+            // Qué cambió de verdad (un valor igual al que ya había no deja huella en el historial).
+            const anotaciones = [];
+            if (cambios.estado && cambios.estado !== estadoAnterior) anotaciones.push({ tipo: 'estado', mensaje: mensajeEstado(estadoAnterior, cambios.estado), estado: cambios.estado, estado_anterior: estadoAnterior });
+            if (cambios.notas !== undefined && cambios.notas !== (order.notas || null)) anotaciones.push({ tipo: 'edicion', mensaje: 'Se actualizó la nota del pedido' });
+            if (cambios.direccion_envio !== undefined && cambios.direccion_envio !== order.direccion_envio) anotaciones.push({ tipo: 'edicion', mensaje: 'Se actualizó la dirección de envío' });
+            if (cambioFechas) anotaciones.push({ tipo: 'edicion', mensaje: 'Se actualizaron las fechas de entrega' });
             await order.update(cambios, { transaction });
+            for (const nota of anotaciones) await registrar(models, { orden_id: order.orden_id, estado: order.estado, ...nota }, actorDe(req), transaction);
             await transaction.commit();
             res.json(order);
             if (cambios.estado && cambios.estado !== estadoAnterior) avisarPedido(models, order.orden_id, cambios.estado);
@@ -279,7 +303,7 @@ module.exports = (models) => {
             const order = await Order.findByPk(req.params.id, { transaction });
             if (!order) { await transaction.rollback(); return res.status(404).json({ message: 'Orden no encontrada' }); }
             if (order.estado !== 'cancelada') await devolverStock(order.orden_id, transaction);
-            for (const modelo of [OrderDetail, Payment, OrderTracking]) {
+            for (const modelo of [OrderDetail, Payment, HistorialPedido]) {
                 if (modelo) await modelo.destroy({ where: { orden_id: order.orden_id }, transaction });
             }
             await order.destroy({ transaction });

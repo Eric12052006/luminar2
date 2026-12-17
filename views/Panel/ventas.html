@@ -32,7 +32,7 @@
   <script>
     (async function () {
       await Panel.listo;
-      const { el, pedir, pesos, aviso, insignia, filaVacia, fecha } = Panel;
+      const { el, pedir, pesos, aviso, insignia, filaVacia, fecha, fechaHora } = Panel;
       const $ = (id) => document.getElementById(id);
       // A qué estados puede pasar un pedido (igual que en el servidor). Cancelado es definitivo; uno entregado solo puede cancelarse.
       const TRANSICIONES = {
@@ -102,6 +102,9 @@
             el('td', { clase: 'num', texto: pesos(p.monto) }), el('td', {}, insignia(p.estado_pago))))
             : el('tr', {}, el('td', { clase: 'vacio', colspan: 4, texto: 'Este pedido no tiene pagos registrados.' })))));
 
+        // El historial llega aparte: si tarda o falla, el resto del detalle ya se puede usar.
+        const historial = el('ol', { clase: 'linea-tiempo', 'aria-label': 'Historial del pedido' }, el('li', { texto: 'Cargando…' }));
+
         const ventana = el('dialog', { clase: 'ventana' },
           el('div', { clase: 'ventana__cabeza' }, el('h2', { texto: `Pedido ${o.codigo_orden}` }),
             el('button', { clase: 'btn sec sm', type: 'button', texto: 'Cerrar', onclick: () => ventana.close() })),
@@ -114,6 +117,7 @@
             el('h2', { texto: 'Prendas', style: 'margin:1rem 0 .5rem;font-size:1rem' }), tablaLineas,
             el('p', { clase: 'cifra', texto: `Total: ${pesos(o.total)}`, style: 'text-align:right' }),
             el('h2', { texto: 'Pagos', style: 'margin:.5rem 0 .5rem;font-size:1rem' }), tablaPagos,
+            el('h2', { texto: 'Historial', style: 'margin:1rem 0 .6rem;font-size:1rem' }), historial,
             el('div', { clase: 'campo', style: 'margin-top:1rem' },
               el('label', { for: 'nuevoEstado', texto: 'Estado del pedido' }), selector,
               !puedeCambiar ? el('small', { texto: 'Tu cuenta puede ver las ventas, pero no cambiarlas.' }) : (cancelada ? el('small', { texto: 'Este pedido está cancelado y no se puede modificar.' }) : null))),
@@ -121,6 +125,12 @@
         ventana.addEventListener('close', () => ventana.remove());
         document.body.append(ventana);
         ventana.showModal();
+        pedir(`/api/order/${o.orden_id}/historial`)
+          .then((eventos) => historial.replaceChildren(...eventos.map((e) => el('li', {},
+            el('strong', { texto: e.mensaje }),
+            e.detalle ? el('small', { texto: e.detalle }) : null,
+            el('small', { texto: [fechaHora(e.fecha), e.quien].filter(Boolean).join(' · ') })))))
+          .catch(() => historial.replaceChildren(el('li', { texto: 'No se pudo cargar el historial.' })));
 
         guardar.addEventListener('click', async () => {
           if (selector.value === o.estado) return aviso('El estado no ha cambiado.', 'error');

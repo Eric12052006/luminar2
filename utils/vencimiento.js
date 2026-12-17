@@ -3,6 +3,7 @@
 const { Op } = require('sequelize');
 const { devolverStock } = require('./variantes');
 const { avisarPedido } = require('./avisosPedido');
+const { registrar, mensajeEstado, SISTEMA } = require('./historial');
 
 // Horas que tiene un cliente para pagar (PLAZO_PAGO_HORAS en .env; 0 desactiva el vencimiento).
 function plazoHoras() {
@@ -33,6 +34,7 @@ async function vencerPedidos(models) {
       await Payment.update({ estado_pago: 'fallido' }, { where: { orden_id: orden.orden_id, estado_pago: 'pendiente' }, transaction });
       const aviso = 'Cancelado automáticamente: no se registró el pago a tiempo.';
       await actual.update({ estado: 'cancelada', vence_en: null, notas: [actual.notas, aviso].filter(Boolean).join(' · ').slice(0, 500) }, { transaction });
+      await registrar(models, { orden_id: orden.orden_id, tipo: 'estado', mensaje: mensajeEstado('pendiente', 'cancelada'), estado: 'cancelada', estado_anterior: 'pendiente', detalle: 'No se registró el pago a tiempo' }, SISTEMA, transaction);
       await transaction.commit();
       cancelados++;
       avisarPedido(models, orden.orden_id, 'vencido');

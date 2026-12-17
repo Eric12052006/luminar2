@@ -108,6 +108,13 @@
     return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
   }
 
+  // Fecha con hora, para historiales y registros de actividad.
+  function fechaHora(valor) {
+    if (!valor) return '—';
+    const d = new Date(valor);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
   function construir() {
     const cuerpoPagina = document.body;
     const actual = cuerpoPagina.dataset.pagina;
@@ -186,7 +193,7 @@
     if (texto && texto.firstChild) texto.firstChild.nodeValue = nuevo;
   }
 
-  window.Panel = { ROL, rol, tiene, listo, el, pedir, mostrarNombre, aviso, confirmar, insignia, filaVacia, fecha, pesos: (n) => pesosFormato.format(Number(n) || 0) };
+  window.Panel = { ROL, rol, tiene, listo, el, pedir, mostrarNombre, aviso, confirmar, insignia, filaVacia, fecha, fechaHora, pesos: (n) => pesosFormato.format(Number(n) || 0) };
 
   if (![ROL.VENDEDOR, ROL.ADMIN].includes(rol)) { window.location.href = '/'; return; } // y listo no se resuelve: la página se va
   construir();

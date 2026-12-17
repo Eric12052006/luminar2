@@ -167,7 +167,6 @@ const permisos = {
     if (req.method === 'GET') return acceso.permiso(...VER_VENTAS)(req, res, next);
     return acceso.permiso('ventas.gestionar')(req, res, next);
   },
-  '/api/orderTracking': acceso.permiso('ventas.ver'),
 };
 
 app.post('/api/user/login', intentosDeIngreso);

@@ -167,3 +167,11 @@ dialog.ventana::backdrop { background: rgba(43,27,36,.45); }
 .tallas { display: grid; gap: .45rem; }
 .tallas__fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .45rem; align-items: center; }
 .tallas__total { font-weight: 600; color: var(--tinta); }
+
+/* Línea de tiempo: historial de un pedido */
+.linea-tiempo { list-style: none; margin: 0; padding: 0 0 0 1.1rem; border-left: 2px solid var(--linea); display: grid; gap: .8rem; }
+.linea-tiempo li { position: relative; display: grid; gap: .1rem; font-size: .88rem; }
+.linea-tiempo li::before { content: ''; position: absolute; left: calc(-1.1rem - 1px - .35rem); top: .3rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--blanco); border: 2px solid var(--rosa); }
+.linea-tiempo li:last-child::before { background: var(--rosa); }
+.linea-tiempo strong { font-weight: 600; color: var(--tinta); }
+.linea-tiempo small { color: var(--tinta-suave); font-size: .78rem; }

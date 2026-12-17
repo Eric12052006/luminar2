@@ -85,10 +85,10 @@ module.exports = function crearAcceso(models) {
     if (token) {
       try {
         const datos = jwt.verify(token, config.JWT_SECRET);
-        const usuario = await User.findByPk(datos.usuario_id, { attributes: ['usuario_id', 'rol_id', 'correo_electronico', 'estado', 'contrasena', 'permisos'] });
+        const usuario = await User.findByPk(datos.usuario_id, { attributes: ['usuario_id', 'rol_id', 'nombre', 'apellido', 'correo_electronico', 'estado', 'contrasena', 'permisos'] });
         const vigente = !(datos.jti && cerradas.has(datos.jti)) && datos.pv === huella(usuario && usuario.contrasena);
         if (usuario && usuario.estado === 'activo' && vigente) {
-          req.usuario = { usuario_id: usuario.usuario_id, rol_id: usuario.rol_id, correo: usuario.correo_electronico, permisos: efectivos(usuario.rol_id, usuario.permisos) };
+          req.usuario = { usuario_id: usuario.usuario_id, rol_id: usuario.rol_id, nombre: [usuario.nombre, usuario.apellido].filter(Boolean).join(' '), correo: usuario.correo_electronico, permisos: efectivos(usuario.rol_id, usuario.permisos) };
         }
       } catch (_) { /* token vencido o alterado: se trata como visitante */ }
     }

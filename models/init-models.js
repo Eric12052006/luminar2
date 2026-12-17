@@ -11,7 +11,7 @@ const OrderDetailModel = require('./orderDetail.model');
 const PaymentModel = require('./payment.model');
 const CartModel = require('./cart.model');
 const WishlistModel = require('./wishlist.model');
-const OrderTrackingModel = require('./orderTracking.model');
+const HistorialPedidoModel = require('./historialPedido.model');
 const ReviewModel = require('./review.model');
 const VarianteModel = require('./variante.model');
 const SesionCerradaModel = require('./sesionCerrada.model');
@@ -29,7 +29,7 @@ function initModels(sequelize) {
     const Payment = PaymentModel(sequelize, DataTypes);
     const Cart = CartModel(sequelize, DataTypes);
     const Wishlist = WishlistModel(sequelize, DataTypes);
-    const OrderTracking = OrderTrackingModel(sequelize, DataTypes);
+    const HistorialPedido = HistorialPedidoModel(sequelize, DataTypes);
     const Review = ReviewModel(sequelize, DataTypes);
     const Variante = VarianteModel(sequelize, DataTypes);
     const SesionCerrada = SesionCerradaModel(sequelize, DataTypes);
@@ -78,12 +78,6 @@ function initModels(sequelize) {
     Order.hasMany(Payment, { foreignKey: 'orden_id', as: 'Pagos' });
     Payment.belongsTo(Order, { foreignKey: 'orden_id', as: 'Orden' });
 
-    Order.hasMany(OrderTracking, { foreignKey: 'orden_id', as: 'Seguimientos' });
-    OrderTracking.belongsTo(Order, { foreignKey: 'orden_id', as: 'Orden' });
-
-    User.hasMany(OrderTracking, { foreignKey: 'usuario_id', as: 'SeguimientosGestionados' });
-    OrderTracking.belongsTo(User, { foreignKey: 'usuario_id', as: 'Usuario' });
-
     Product.hasMany(Variante, { foreignKey: 'producto_id', as: 'Variantes' });
     Variante.belongsTo(Product, { foreignKey: 'producto_id', as: 'Producto' });
 
@@ -98,7 +92,7 @@ function initModels(sequelize) {
         Payment,
         Cart,
         Wishlist,
-        OrderTracking,
+        HistorialPedido,
         Review,
         Variante,
         SesionCerrada,

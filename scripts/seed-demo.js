@@ -11,7 +11,7 @@ const { asegurarAdmin } = require('../utils/admin');
 // Solo para bases SQLite locales; el archivo se elige con DB_STORAGE (por defecto revision-local.sqlite).
 process.env.DB_DIALECT = 'sqlite';
 const { sequelize, models } = crearConexion();
-const { Client, Category, Product, Order, OrderDetail, Payment } = models;
+const { Client, Category, Product, Order, OrderDetail, Payment, HistorialPedido } = models;
 
 // ---------- Imágenes: prendas dibujadas en SVG ----------
 const oscuro = (hex, f = 0.72) => '#' + hex.slice(1).match(/../g).map((h) => Math.round(parseInt(h, 16) * f).toString(16).padStart(2, '0')).join('');
@@ -117,9 +117,22 @@ const CLIENTES = [
         subtotal, impuestos: 0, descuento: 0, total: subtotal, estado: estados[i], direccion_envio: 'Calle 1 # 2-3, Bogotá',
       });
       await OrderDetail.bulkCreate(lineas.map((l) => ({ ...l, orden_id: orden.orden_id })));
+      let metodo = null;
       if (['entregada', 'enviada'].includes(estados[i])) {
-        await Payment.create({ orden_id: orden.orden_id, codigo_pago: `PAGO-DEMO-${1000 + i}`, fecha_pago: fecha, monto: subtotal, metodo_pago: metodos[azar(3)], estado_pago: 'completado' });
+        metodo = metodos[azar(3)];
+        await Payment.create({ orden_id: orden.orden_id, codigo_pago: `PAGO-DEMO-${1000 + i}`, fecha_pago: fecha, monto: subtotal, metodo_pago: metodo, estado_pago: 'completado' });
       }
+      // Historial de ejemplo: cada pedido recorre los estados hasta el que tiene hoy (un evento cada ocho horas, sin pasar de ahora).
+      const cuando = (paso) => new Date(Math.min(Date.now(), fecha.getTime() + paso * 8 * 3600e3));
+      const evento = (paso, datos) => HistorialPedido.create({ orden_id: orden.orden_id, origen: 'sistema', fecha: cuando(paso), ...datos });
+      await evento(0, { tipo: 'creado', mensaje: 'Pedido realizado', estado: 'pendiente' });
+      const camino = ['pendiente', 'confirmada', 'en proceso', 'enviada', 'entregada'];
+      const hasta = estados[i] === 'cancelada' ? 0 : camino.indexOf(estados[i]);
+      for (let paso = 1; paso <= hasta; paso++) {
+        if (metodo && paso === 1) await evento(paso, { tipo: 'pago', mensaje: 'Pago registrado', estado: camino[paso - 1], detalle: [metodo, '$' + Number(subtotal).toLocaleString('es-CO'), 'completado'].join(' · ') });
+        await evento(paso, { tipo: 'estado', mensaje: 'Pasó de «' + camino[paso - 1] + '» a «' + camino[paso] + '»', estado: camino[paso], estado_anterior: camino[paso - 1] });
+      }
+      if (estados[i] === 'cancelada') await evento(1, { tipo: 'estado', mensaje: 'Pasó de «pendiente» a «cancelada»', estado: 'cancelada', estado_anterior: 'pendiente' });
     }
   }
 

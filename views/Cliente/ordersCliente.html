@@ -39,6 +39,13 @@
         #orderDetailsModal td { padding: .7rem; border-top: 1px solid #F0DBE4; }
         #orderDetailsModal .close { background: none; border: 0; color: #7A6571; line-height: 1; padding: .2rem .5rem; }
         #orderDetailsModal .close:hover { color: #D6266F; }
+        #orderDetailsModal h4 { margin: 1.5rem 0 .8rem; color: #2B1B24; font-size: 1rem; }
+        .linea-tiempo { list-style: none; margin: 0; padding: 0 0 0 1.1rem; border-left: 2px solid #F0DBE4; display: grid; gap: .85rem; }
+        .linea-tiempo li { position: relative; display: grid; gap: .1rem; }
+        .linea-tiempo li::before { content: ''; position: absolute; left: calc(-1.1rem - 1px - .35rem); top: .3rem; width: .7rem; height: .7rem; border-radius: 50%; background: #fff; border: 2px solid #D6266F; }
+        .linea-tiempo li:last-child::before { background: #D6266F; }
+        .linea-tiempo strong { color: #2B1B24; font-size: .92rem; font-weight: 600; }
+        .linea-tiempo small { color: #7A6571; font-size: .8rem; }
             [hidden] { display: none !important; }
     </style>
     <link rel="stylesheet" href="/css/cabecera.css">
@@ -141,6 +148,8 @@
                     <!-- Order details will be dynamically loaded here -->
                 </tbody>
             </table>
+            <h4 id="orderTimelineTitle" hidden>Seguimiento</h4>
+            <ol id="orderTimeline" class="linea-tiempo" aria-label="Seguimiento del pedido" hidden></ol>
         </div>
     </div>
 
@@ -198,6 +207,23 @@
                 return isNaN(f) ? '' : f.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
             }
 
+            function fechaHora(valor) {
+                const f = new Date(valor);
+                return isNaN(f) ? '' : f.toLocaleString('es-CO', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+            }
+
+            // La línea de tiempo es un extra: si no carga, el detalle del pedido se ve igual.
+            function pintarSeguimiento(eventos) {
+                const lista = document.getElementById('orderTimeline');
+                const titulo = document.getElementById('orderTimelineTitle');
+                const hay = Array.isArray(eventos) && eventos.length > 0;
+                titulo.hidden = lista.hidden = !hay;
+                lista.replaceChildren(...(hay ? eventos : []).map((e) => el('li', null,
+                    el('strong', { texto: e.mensaje }),
+                    e.detalle ? el('small', { texto: e.detalle }) : null,
+                    el('small', { texto: [fechaHora(e.fecha), e.quien].filter(Boolean).join(' · ') }))));
+            }
+
             function abrirDetalle() { modal.classList.add('open'); document.getElementById('cerrarDetalle').focus(); }
             function cerrarDetalle() { modal.classList.remove('open'); }
             document.getElementById('cerrarDetalle').addEventListener('click', cerrarDetalle);
@@ -208,8 +234,13 @@
                 const cuerpoDetalle = document.getElementById('orderDetailsBody');
                 abrirDetalle();
                 cuerpoDetalle.replaceChildren(el('tr', null, el('td', { colspan: 5, texto: 'Cargando...' })));
+                pintarSeguimiento(null);
                 try {
-                    const detalles = await pedir(`/api/orderDetail/orden/${ordenId}`);
+                    const [detalles, seguimiento] = await Promise.all([
+                        pedir(`/api/orderDetail/orden/${ordenId}`),
+                        pedir(`/api/order/${ordenId}/historial`).catch(() => null),
+                    ]);
+                    pintarSeguimiento(seguimiento);
                     cuerpoDetalle.replaceChildren(...detalles.map((d) => el('tr', null,
                         el('td', { texto: d.Producto ? d.Producto.nombre_producto : 'Prenda eliminada' }),
                         el('td', { texto: [d.talla, d.color].filter(Boolean).join(' · ') || '—' }),
