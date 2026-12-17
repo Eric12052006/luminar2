@@ -1,0 +1,41 @@
+# Plantilla para Render (Blueprint). Las claves de la base de datos y del correo no se escriben aquí:
+# Render las pide al crear el servicio (sync: false) y las guarda en su panel.
+services:
+  - type: web
+    name: luminar
+    runtime: node
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLAVE_2FA
+        generateValue: true
+      # Render pone un proxy delante: sin esto todos los visitantes parecerían tener la misma IP.
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DB_DIALECT
+        value: mysql
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false
+      - key: CORREO_TIENDA
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
