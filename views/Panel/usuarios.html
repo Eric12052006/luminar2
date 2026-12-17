@@ -127,7 +127,7 @@
           return el('tr', {},
             el('td', { texto: `${u.nombre} ${u.apellido || ''}`.trim() + (yo ? ' (tú)' : '') }),
             el('td', { texto: u.correo_electronico }),
-            el('td', { texto: ACCESO[u.rol_id] || 'Sin acceso' }),
+            el('td', {}, ACCESO[u.rol_id] || 'Sin acceso', u.totp_activo ? el('div', {}, el('span', { clase: 'insignia ok', texto: 'Dos pasos' })) : null),
             el('td', { texto: resumenPermisos(u) }),
             el('td', {}, insignia(u.estado)),
             // Solo las cuentas de clientes aceptan las políticas de la tienda; para el personal no aplica.
@@ -136,6 +136,7 @@
             el('td', {}, el('div', { clase: 'acciones' },
               el('button', { clase: 'btn sec sm', type: 'button', texto: 'Editar', onclick: () => formularioUsuario(u) }),
               yo ? null : el('button', { clase: 'btn sec sm', type: 'button', texto: 'Permisos', onclick: () => formularioPermisos(u) }),
+              yo || !u.totp_activo ? null : el('button', { clase: 'btn sec sm', type: 'button', texto: 'Quitar dos pasos', onclick: () => quitarDosPasos(u) }),
               yo ? null : el('button', { clase: 'btn sec sm', type: 'button', texto: u.estado === 'activo' ? 'Desactivar' : 'Activar', onclick: () => cambiarEstado(u) }),
               yo ? null : el('button', { clase: 'btn peligro sm', type: 'button', texto: 'Eliminar', onclick: () => eliminarUsuario(u) }))));
         }));
@@ -186,6 +187,16 @@
         try {
           await pedir(`/api/user/${u.usuario_id}`, { method: 'POST', body: { estado: nuevo } });
           aviso(nuevo === 'activo' ? 'Usuario activado.' : 'Usuario desactivado: ya no podrá iniciar sesión.', 'ok');
+          await cargar();
+        } catch (e) { aviso(e.message, 'error'); }
+      }
+
+      // Para quien perdió el celular y los códigos de respaldo: vuelve a entrar con su contraseña y puede activarla otra vez.
+      async function quitarDosPasos(u) {
+        if (!(await confirmar(`¿Quitar la verificación en dos pasos de ${u.nombre} ${u.apellido || ''}? Podrá entrar solo con su contraseña hasta que la active otra vez.`, 'Quitar'))) return;
+        try {
+          await pedir(`/api/user/${u.usuario_id}/2fa/reiniciar`, { method: 'POST', body: {} });
+          aviso('Verificación en dos pasos quitada.', 'ok');
           await cargar();
         } catch (e) { aviso(e.message, 'error'); }
       }

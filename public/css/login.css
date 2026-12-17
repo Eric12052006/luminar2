@@ -181,6 +181,18 @@ form h1 {
     box-shadow: 0 0 0 3px rgba(214, 38, 111, 0.18);
 }
 
+/* Segundo paso del ingreso: el código se lee mejor con las letras separadas. */
+.campo input.codigo {
+    text-align: center;
+    font-size: 1.15rem;
+    letter-spacing: 0.3em;
+}
+
+.campo input.codigo::placeholder {
+    font-size: 0.9rem;
+    letter-spacing: normal;
+}
+
 .campo input[aria-invalid="true"] {
     border-color: #b3261e;
 }

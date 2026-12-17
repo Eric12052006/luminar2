@@ -133,7 +133,7 @@ const VER_CLIENTES = ['clientes.ver', 'ventas.ver', 'ventas.crear', 'reportes.ve
 
 const permisos = {
   '/api/user': (req, res, next) => {
-    const publica = req.method === 'POST' && ['/', '/login', '/Codigo/Verificar', '/verificar-codigo/code', '/verificar-correo', '/reenviar-verificacion', '/logout'].includes(req.path);
+    const publica = req.method === 'POST' && ['/', '/login', '/login/2fa', '/Codigo/Verificar', '/verificar-codigo/code', '/verificar-correo', '/reenviar-verificacion', '/logout'].includes(req.path);
     if (publica) return req.path === '/' ? sinRolPropio(req, res, next) : next();
     if (req.method === 'GET' && req.path === '/') return acceso.administrador(req, res, next);
     if (req.method === 'DELETE') return acceso.administrador(req, res, next);
@@ -174,6 +174,7 @@ const permisos = {
 };
 
 app.post('/api/user/login', intentosDeIngreso);
+app.post('/api/user/login/2fa', intentosDeIngreso);
 app.post('/api/user/Codigo/Verificar', intentosDeIngreso);
 app.post('/api/user/verificar-codigo/code', intentosDeIngreso);
 app.post('/api/user/verificar-correo', intentosDeIngreso);

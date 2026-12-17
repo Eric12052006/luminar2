@@ -186,3 +186,17 @@ dialog.ventana::backdrop { background: rgba(43,27,36,.45); }
 .cambios strong { font-weight: 500; color: var(--tinta-suave); }
 .tabla td .insignia + div { margin-top: .25rem; }
 .pie-lista { display: flex; justify-content: center; padding-top: 1rem; }
+
+/* ---------- Verificación en dos pasos (Mi perfil) ---------- */
+.tarjeta.ancha { grid-column: 1 / -1; }
+.dos-pasos { display: grid; gap: .9rem; max-width: 640px; }
+.dos-pasos p { margin: 0; line-height: 1.5; }
+.dos-pasos h3 { font-size: .95rem; }
+.dos-pasos__qr { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; }
+.dos-pasos__qr img { width: 184px; height: 184px; flex: none; padding: .35rem; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); }
+.dos-pasos__manual { display: grid; gap: .5rem; flex: 1 1 220px; min-width: 0; }
+.dos-pasos__clave, .codigos-respaldo { font-family: ui-monospace, Consolas, monospace; letter-spacing: .06em; }
+.dos-pasos__clave { padding: .5rem .7rem; background: var(--fondo); border: 1px solid var(--linea); border-radius: 8px; word-break: break-all; }
+.codigos-respaldo { list-style: none; margin: 0; padding: .9rem 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .45rem 1rem; background: var(--fondo); border: 1px dashed var(--oro); border-radius: var(--radio); }
+.dos-pasos .herramientas { gap: .5rem; }
+.dos-pasos .poco { color: var(--rojo); font-weight: 500; }

@@ -15,12 +15,17 @@ const { CATALOGO, PREDETERMINADOS, guardable, efectivos } = require('../utils/pe
 const { actorDe } = require('../utils/historial');
 const bitacora = require('../utils/bitacora');
 const consentimiento = require('../utils/consentimiento');
+const segundoFactor = require('../utils/segundoFactor');
+const { huellaDeClave } = require('../utils/huella');
 
 const CLAVE_VALIDA = (c) => typeof c === 'string' && c.length >= 8 && c.length <= 128 && /[A-Za-z]/.test(c) && /\d/.test(c);
 const MENSAJE_CLAVE = 'La contraseña debe tener entre 8 y 128 caracteres, con letras y números';
 const MENSAJE_RECUPERACION = 'Si el correo está registrado, te enviamos un enlace para cambiar tu contraseña';
 const VIGENCIA_CODIGO_MS = 15 * 60 * 1000;
 const INTENTOS_MAXIMOS = 5;
+// Segundo paso del ingreso: 5 intentos y luego 15 minutos de espera.
+const FALLOS_2FA = 5;
+const BLOQUEO_2FA_MS = 15 * 60 * 1000;
 
 // Pedir enlaces de recuperación: 5 por IP cada 15 minutos.
 const limiteRecuperacion = rateLimit({
@@ -33,10 +38,12 @@ const limiteRecuperacion = rateLimit({
 
 module.exports = (models) => {
   const router = express.Router();
-  const { User, Role, Client, Order, Cart, Wishlist, CodigoRecuperacion, sequelize } = models;
+  const { User, Role, Client, Order, Cart, Wishlist, CodigoRecuperacion, CodigoRespaldo, sequelize } = models;
   const recortar = (valor, largo) => (typeof valor === 'string' ? valor.trim().slice(0, largo) : '');
   const { Op } = require('sequelize');
-  const sinClave = { exclude: ['contrasena', 'verificacion_hash', 'verificacion_vence'] };
+  // Lo que nunca sale por la API: la contraseña, el enlace de confirmación y todo lo interno de la verificación en dos pasos.
+  const INTERNOS = ['contrasena', 'verificacion_hash', 'verificacion_vence', 'totp_secreto', 'totp_ultimo_paso', 'totp_fallos', 'totp_bloqueo'];
+  const sinClave = { exclude: INTERNOS };
 
   const transporter = nodemailer.createTransport({
     service: 'gmail',
@@ -45,6 +52,63 @@ module.exports = (models) => {
   // Los códigos de recuperación viven en la tabla CodigosRecuperacion, cifrados: un reinicio del servidor no los pierde
   // ni devuelve los intentos fallidos. Hay uno por correo; pedir otro reemplaza el anterior.
   const cifrar = (codigo) => crypto.createHash('sha256').update(String(codigo)).digest('hex');
+
+  // Lo que recibe el navegador al entrar. La sesión ya quedó en la cookie; esto sirve para armar las pantallas.
+  async function respuestaDeIngreso(user, token) {
+    // Las pantallas de cliente necesitan el identificador de su ficha de cliente.
+    const ficha = user.rol_id === 1 ? await Client.findOne({ where: porCorreo(user.correo_electronico) }) : null;
+    return {
+      token,
+      cliente_id: ficha ? ficha.cliente_id : undefined,
+      usuario_id: user.usuario_id,
+      rol_id: user.rol_id,
+      permisos: efectivos(user.rol_id, user.permisos),
+      nombre: user.nombre,
+      correo_electronico: user.correo_electronico,
+      estado: user.estado,
+    };
+  }
+
+  // Revisa el código del segundo paso: el de la app de autenticación o uno de respaldo. Cada intento se cuenta ANTES de mirar
+  // el código (no después), así ni muchas peticiones a la vez pasan de 5 intentos; al quinto fallo se bloquea 15 minutos.
+  async function comprobarCodigo(user, codigo) {
+    const texto = typeof codigo === 'string' ? codigo.trim() : '';
+    if (!texto) return { ok: false, status: 400, message: 'Escribe el código de verificación' };
+    const id = user.usuario_id;
+    // Un bloqueo que ya pasó se borra, y con él los fallos.
+    await User.update({ totp_fallos: 0, totp_bloqueo: null }, { where: { usuario_id: id, totp_bloqueo: { [Op.lt]: new Date() } } });
+    const [reservados] = await User.update(
+      { totp_fallos: sequelize.literal('totp_fallos + 1') },
+      { where: { usuario_id: id, totp_bloqueo: null, totp_fallos: { [Op.lt]: FALLOS_2FA } } },
+    );
+    if (reservados !== 1) return { ok: false, status: 429, message: 'Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.' };
+
+    let acierto = false; let respaldo = false;
+    if (segundoFactor.esCodigoDeRespaldo(texto)) {
+      acierto = respaldo = await segundoFactor.usarCodigo(models, id, texto);
+    } else {
+      let secreto = null;
+      try { secreto = segundoFactor.descifrarSecreto(user.totp_secreto); } catch (error) {
+        console.error(`No se pudo leer el secreto de la verificación en dos pasos de la cuenta ${id} (¿cambió CLAVE_2FA o JWT_SECRET?). Puede entrar con un código de respaldo; el administrador puede quitar la verificación.`);
+      }
+      const paso = secreto ? segundoFactor.verificar(secreto, texto, { ultimoPaso: user.totp_ultimo_paso }) : null;
+      if (paso !== null) {
+        // Si otra petición ya gastó ese mismo paso, esta no entra.
+        const [gastados] = await User.update({ totp_ultimo_paso: paso }, { where: { usuario_id: id, [Op.or]: [{ totp_ultimo_paso: null }, { totp_ultimo_paso: { [Op.lt]: paso } }] } });
+        acierto = gastados === 1;
+      }
+    }
+    if (acierto) {
+      await User.update({ totp_fallos: 0, totp_bloqueo: null }, { where: { usuario_id: id } });
+      return { ok: true, respaldo };
+    }
+    // Quinto fallo: queda bloqueado. Es una sola orden, así que da igual quién llegue primero.
+    await User.update({ totp_bloqueo: new Date(Date.now() + BLOQUEO_2FA_MS) }, { where: { usuario_id: id, totp_bloqueo: null, totp_fallos: { [Op.gte]: FALLOS_2FA } } });
+    const bloqueado = await User.count({ where: { usuario_id: id, totp_bloqueo: { [Op.ne]: null } } });
+    return bloqueado
+      ? { ok: false, status: 429, message: 'Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.' }
+      : { ok: false, status: 401, message: 'Código incorrecto o ya usado' };
+  }
 
   // ---------- Ingreso y salida ----------
   router.post('/login', async (req, res) => {
@@ -66,23 +130,38 @@ module.exports = (models) => {
       if (!user.correo_verificado) {
         return res.status(403).json({ message: 'Confirma tu correo para ingresar: te enviamos un enlace. Si no lo encuentras, pide otro.', sin_verificar: true });
       }
+      // Con la verificación en dos pasos activa, la contraseña sola no abre sesión: se entrega un ticket de 5 minutos para el segundo paso.
+      if (user.totp_activo) return res.json({ requiere_2fa: true, ticket: segundoFactor.crearTicket(user) });
       const token = abrirSesion(res, user);
       await user.update({ ultimo_acceso: new Date() });
-      // Las pantallas de cliente necesitan el identificador de su ficha de cliente.
-      const ficha = user.rol_id === 1 ? await Client.findOne({ where: porCorreo(user.correo_electronico) }) : null;
-      res.json({
-        token,
-        cliente_id: ficha ? ficha.cliente_id : undefined,
-        usuario_id: user.usuario_id,
-        rol_id: user.rol_id,
-        permisos: efectivos(user.rol_id, user.permisos),
-        nombre: user.nombre,
-        correo_electronico: user.correo_electronico,
-        estado: user.estado,
-      });
+      res.json(await respuestaDeIngreso(user, token));
     } catch (error) {
       console.error('Error en login:', error);
       res.status(500).json({ message: 'Error al iniciar sesión' });
+    }
+  });
+
+  // Segundo paso del ingreso del personal: el ticket que dio la contraseña y el código de la app (o uno de respaldo).
+  router.post('/login/2fa', async (req, res) => {
+    try {
+      const vencido = () => res.status(401).json({ message: 'La verificación venció. Ingresa de nuevo con tu contraseña.', vencido: true });
+      const ticket = segundoFactor.leerTicket(req.body.ticket);
+      if (!ticket) return vencido();
+      const user = await User.findByPk(ticket.usuario_id);
+      // El ticket vale solo mientras la contraseña sea la misma con la que se pidió.
+      if (!user || ticket.pv !== huellaDeClave(user.contrasena) || !user.totp_activo) return vencido();
+      if (user.estado !== 'activo') return res.status(403).json({ message: 'Tu cuenta está inactiva. Contacta a la tienda.' });
+      const resultado = await comprobarCodigo(user, req.body.codigo);
+      if (!resultado.ok) return res.status(resultado.status).json({ message: resultado.message });
+      const token = abrirSesion(res, user);
+      await user.update({ ultimo_acceso: new Date() });
+      const cuerpo = await respuestaDeIngreso(user, token);
+      // Quien entra con un código de respaldo debe saber cuántos le quedan.
+      if (resultado.respaldo) cuerpo.codigos_restantes = await segundoFactor.restantes(models, user.usuario_id);
+      res.json(cuerpo);
+    } catch (error) {
+      console.error('Error en el segundo paso del ingreso:', error);
+      res.status(500).json({ message: 'No se pudo verificar el código' });
     }
   });
 
@@ -222,9 +301,7 @@ module.exports = (models) => {
   // Lo que se muestra de una cuenta: sin la contraseña y con los permisos que realmente tiene.
   function publico(user) {
     const datos = user.toJSON();
-    delete datos.contrasena;
-    delete datos.verificacion_hash;
-    delete datos.verificacion_vence;
+    for (const campo of INTERNOS) delete datos[campo];
     datos.permisos = efectivos(datos.rol_id, user.permisos);
     return datos;
   }
@@ -236,6 +313,112 @@ module.exports = (models) => {
   });
   router.get('/yo/permisos', (req, res) => {
     res.json({ usuario_id: req.usuario.usuario_id, rol_id: req.usuario.rol_id, permisos: req.usuario.permisos });
+  });
+
+  // ---------- Verificación en dos pasos (solo personal del panel) ----------
+  const esPersonal = (req) => [2, 3].includes(req.usuario.rol_id);
+  const SOLO_PERSONAL = 'La verificación en dos pasos es para el personal del panel';
+  const FALTA_CLAVE = 'La contraseña no es correcta';
+  const contrasenaCorrecta = async (user, contrasena) => typeof contrasena === 'string' && contrasena !== '' && bcrypt.compare(contrasena, user.contrasena);
+  const quitarSegundoFactor = { totp_activo: false, totp_secreto: null, totp_ultimo_paso: null, totp_fallos: 0, totp_bloqueo: null };
+
+  router.get('/yo/2fa', async (req, res) => {
+    try {
+      if (!esPersonal(req)) return res.json({ personal: false, activo: false, codigos_restantes: 0 });
+      const user = await User.findByPk(req.usuario.usuario_id, { attributes: ['usuario_id', 'totp_activo'] });
+      res.json({ personal: true, activo: !!user.totp_activo, codigos_restantes: user.totp_activo ? await segundoFactor.restantes(models, user.usuario_id) : 0 });
+    } catch (error) {
+      console.error('Error al consultar la verificación en dos pasos:', error);
+      res.status(500).json({ message: 'No se pudo consultar la verificación en dos pasos' });
+    }
+  });
+
+  // Paso 1: con la contraseña, se genera un secreto nuevo y se muestra para la app (código QR o texto). Todavía no está activa.
+  router.post('/2fa/preparar', async (req, res) => {
+    try {
+      if (!esPersonal(req)) return res.status(403).json({ message: SOLO_PERSONAL });
+      const user = await User.findByPk(req.usuario.usuario_id);
+      if (!(await contrasenaCorrecta(user, req.body.contrasena))) return res.status(400).json({ message: FALTA_CLAVE });
+      if (user.totp_activo) return res.status(409).json({ message: 'La verificación en dos pasos ya está activada' });
+      const secreto = segundoFactor.nuevoSecreto();
+      await user.update({ totp_secreto: segundoFactor.cifrarSecreto(secreto), totp_ultimo_paso: null, totp_fallos: 0, totp_bloqueo: null });
+      const uri = segundoFactor.uriOtpauth({ secreto, cuenta: user.correo_electronico });
+      res.json({ secreto, uri, qr: segundoFactor.qrComoImagen(uri) });
+    } catch (error) {
+      console.error('Error al preparar la verificación en dos pasos:', error);
+      res.status(500).json({ message: 'No se pudo preparar la verificación en dos pasos' });
+    }
+  });
+
+  // Paso 2: el primer código de la app confirma que quedó bien configurada. Entrega los códigos de respaldo (se muestran una sola vez).
+  router.post('/2fa/activar', async (req, res) => {
+    try {
+      if (!esPersonal(req)) return res.status(403).json({ message: SOLO_PERSONAL });
+      const user = await User.findByPk(req.usuario.usuario_id);
+      if (user.totp_activo) return res.status(409).json({ message: 'La verificación en dos pasos ya está activada' });
+      if (!user.totp_secreto) return res.status(400).json({ message: 'Primero genera el código QR' });
+      const paso = segundoFactor.verificar(segundoFactor.descifrarSecreto(user.totp_secreto), req.body.codigo);
+      if (paso === null) return res.status(400).json({ message: 'El código no coincide. Revisa que la hora de tu celular esté en automático e inténtalo de nuevo.' });
+      const codigos = await sequelize.transaction(async (transaction) => {
+        await user.update({ totp_activo: true, totp_ultimo_paso: paso, totp_fallos: 0, totp_bloqueo: null }, { transaction });
+        const nuevos = await segundoFactor.guardarCodigos(models, user.usuario_id, transaction);
+        await bitacora.anotar(models, req, { accion: 'usuario.2fa_activar', entidad_id: user.usuario_id, resumen: 'Activó la verificación en dos pasos' }, transaction);
+        return nuevos;
+      });
+      res.json({ activo: true, codigos });
+    } catch (error) {
+      console.error('Error al activar la verificación en dos pasos:', error);
+      res.status(500).json({ message: 'No se pudo activar la verificación en dos pasos' });
+    }
+  });
+
+  // Quitar la verificación o pedir códigos de respaldo nuevos exige la contraseña y un código (de la app o de respaldo).
+  const conCodigo = (accion) => async (req, res) => {
+    try {
+      if (!esPersonal(req)) return res.status(403).json({ message: SOLO_PERSONAL });
+      const user = await User.findByPk(req.usuario.usuario_id);
+      if (!user.totp_activo) return res.status(400).json({ message: 'No tienes la verificación en dos pasos activada' });
+      if (!(await contrasenaCorrecta(user, req.body.contrasena))) return res.status(400).json({ message: FALTA_CLAVE });
+      const resultado = await comprobarCodigo(user, req.body.codigo);
+      if (!resultado.ok) return res.status(resultado.status).json({ message: resultado.message });
+      res.json(await accion(user, req));
+    } catch (error) {
+      console.error('Error en la verificación en dos pasos:', error);
+      res.status(500).json({ message: 'No se pudo completar la acción' });
+    }
+  };
+
+  router.post('/2fa/desactivar', conCodigo((user, req) => sequelize.transaction(async (transaction) => {
+    await user.update(quitarSegundoFactor, { transaction });
+    await CodigoRespaldo.destroy({ where: { usuario_id: user.usuario_id }, transaction });
+    await bitacora.anotar(models, req, { accion: 'usuario.2fa_desactivar', entidad_id: user.usuario_id, resumen: 'Desactivó la verificación en dos pasos' }, transaction);
+    return { activo: false };
+  })));
+
+  router.post('/2fa/codigos', conCodigo((user, req) => sequelize.transaction(async (transaction) => {
+    const codigos = await segundoFactor.guardarCodigos(models, user.usuario_id, transaction);
+    await bitacora.anotar(models, req, { accion: 'usuario.2fa_codigos', entidad_id: user.usuario_id, resumen: 'Generó códigos de respaldo nuevos' }, transaction);
+    return { codigos };
+  })));
+
+  // Quien perdió el celular y los códigos de respaldo: un administrador le quita la verificación (y queda anotado).
+  router.post('/:id/2fa/reiniciar', async (req, res) => {
+    try {
+      if (req.usuario.rol_id !== 3) return res.status(403).json({ message: 'No tienes permiso para esta acción' });
+      const user = await User.findByPk(req.params.id);
+      if (!user) return res.status(404).json({ message: 'Usuario no encontrado' });
+      if (user.usuario_id === req.usuario.usuario_id) return res.status(400).json({ message: 'Para quitar la tuya usa «Desactivar», con tu contraseña y un código' });
+      if (!user.totp_activo && !user.totp_secreto) return res.status(400).json({ message: 'Esa cuenta no tiene verificación en dos pasos' });
+      await sequelize.transaction(async (transaction) => {
+        await user.update(quitarSegundoFactor, { transaction });
+        await CodigoRespaldo.destroy({ where: { usuario_id: user.usuario_id }, transaction });
+        await bitacora.anotar(models, req, { accion: 'usuario.2fa_reiniciar', entidad_id: user.usuario_id, resumen: `Quitó la verificación en dos pasos de ${bitacora.nombreDe(user)}` }, transaction);
+      });
+      res.json({ message: 'Verificación en dos pasos quitada' });
+    } catch (error) {
+      console.error('Error al quitar la verificación en dos pasos:', error);
+      res.status(500).json({ message: 'No se pudo quitar la verificación en dos pasos' });
+    }
   });
 
   router.get('/', async (req, res) => {
@@ -389,6 +572,7 @@ module.exports = (models) => {
       const antes = user.toJSON();
       await sequelize.transaction(async (transaction) => {
         const ficha = await Client.findOne({ where: porCorreo(user.correo_electronico), transaction });
+        await CodigoRespaldo.destroy({ where: { usuario_id: user.usuario_id }, transaction });
         await user.destroy({ transaction });
         await bitacora.anotar(models, req, { accion: 'usuario.eliminar', entidad_id: antes.usuario_id, resumen: `Eliminó la cuenta de ${bitacora.nombreDe(antes)}`, detalle: bitacora.diferencias('usuario', antes, null) }, transaction);
         await borrarImagen(models, user.imagen_perfil, transaction);

@@ -68,13 +68,15 @@ async function crearServidor({ admin = true, demo = false, preparar, env = {} } 
   const puerto = await puertoLibre();
   const estado = { proceso: null, salida: '', env: { ...env } };
 
+  // Corre un script del proyecto contra la base de este servidor y devuelve { status, stdout, stderr }.
+  const ejecutar = (script, args = []) => spawnSync(process.execPath, [path.join(RAIZ, script), ...args], {
+    cwd: carpeta, // sin .env a la vista
+    env: entornoDe(archivo, puerto, estado.env),
+    encoding: 'utf8',
+    timeout: 120000,
+  });
   const correr = (script) => {
-    const r = spawnSync(process.execPath, [path.join(RAIZ, script)], {
-      cwd: carpeta, // sin .env a la vista
-      env: entornoDe(archivo, puerto, estado.env),
-      encoding: 'utf8',
-      timeout: 120000,
-    });
+    const r = ejecutar(script);
     if (r.status !== 0) throw new Error(`${script} falló:\n${r.stdout}\n${r.stderr}`);
   };
 
@@ -124,6 +126,7 @@ async function crearServidor({ admin = true, demo = false, preparar, env = {} } 
     base: `http://127.0.0.1:${puerto}`,
     salida: () => estado.salida,
     nueva: () => new Sesion(servidor.base),
+    ejecutar,
     // Para una persona con sesión abierta: const s = await srv.entrar(CUENTAS.admin)
     async entrar(cuenta) {
       const s = servidor.nueva();

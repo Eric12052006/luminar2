@@ -20,6 +20,7 @@ const ImagenModel = require('./imagen.model');
 const MovimientoInventarioModel = require('./movimientoInventario.model');
 const ConsentimientoModel = require('./consentimiento.model');
 const BitacoraModel = require('./bitacora.model');
+const CodigoRespaldoModel = require('./codigoRespaldo.model');
 
 function initModels(sequelize) {
     const Role = RoleModel(sequelize, DataTypes);
@@ -41,6 +42,7 @@ function initModels(sequelize) {
     const MovimientoInventario = MovimientoInventarioModel(sequelize, DataTypes);
     const Consentimiento = ConsentimientoModel(sequelize, DataTypes);
     const Bitacora = BitacoraModel(sequelize, DataTypes);
+    const CodigoRespaldo = CodigoRespaldoModel(sequelize, DataTypes);
 
     // Definir las relaciones aquí
     Role.hasMany(User, { foreignKey: 'rol_id' });
@@ -107,6 +109,7 @@ function initModels(sequelize) {
         MovimientoInventario,
         Consentimiento,
         Bitacora,
+        CodigoRespaldo,
     };
 }
 

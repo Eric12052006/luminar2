@@ -81,20 +81,20 @@
         <section class="form-container sign-in" aria-labelledby="titulo-login">
             <form id="login-form" novalidate>
                 <h1 id="titulo-login">Iniciar sesión</h1>
-                <div class="social-icons">
+                <div class="social-icons" data-paso="1">
                     <a href="https://www.facebook.com/profile.php?id=61550964364030" target="_blank" rel="noopener" class="social-icon" aria-label="Facebook de Luminar"><i class="fab fa-facebook-f" aria-hidden="true"></i></a>
                     <a href="https://www.tiktok.com/@luminar.2023" target="_blank" rel="noopener" class="social-icon" aria-label="TikTok de Luminar"><i class="fab fa-tiktok" aria-hidden="true"></i></a>
                     <a href="https://www.instagram.com/luminar.2023/" target="_blank" rel="noopener" class="social-icon" aria-label="Instagram de Luminar"><i class="fab fa-instagram" aria-hidden="true"></i></a>
                 </div>
-                <p class="ayuda">Usa tu correo electrónico y tu contraseña</p>
+                <p class="ayuda" data-paso="1">Usa tu correo electrónico y tu contraseña</p>
 
-                <div class="campo">
+                <div class="campo" data-paso="1">
                     <label for="login-email" class="sr-only">Correo electrónico</label>
                     <input type="email" id="login-email" name="email" placeholder="Correo electrónico" autocomplete="email" required aria-describedby="login-email-error">
                     <p class="campo__error" id="login-email-error" hidden></p>
                 </div>
 
-                <div class="campo">
+                <div class="campo" data-paso="1">
                     <label for="login-password" class="sr-only">Contraseña</label>
                     <div class="password-wrapper">
                         <input type="password" id="login-password" name="password" placeholder="Contraseña" autocomplete="current-password" required aria-describedby="login-password-error">
@@ -103,9 +103,18 @@
                     <p class="campo__error" id="login-password-error" hidden></p>
                 </div>
 
-                <a href="/forget-password" class="olvido">¿Olvidaste tu contraseña?</a>
+                <!-- Segundo paso: solo lo ve el personal que activó la verificación en dos pasos -->
+                <p class="ayuda" data-paso="2" hidden>Abre tu app de autenticación y escribe el código de 6 dígitos. Si perdiste el celular, escribe uno de tus códigos de respaldo.</p>
+                <div class="campo" data-paso="2" hidden>
+                    <label for="login-codigo" class="sr-only">Código de verificación</label>
+                    <input type="text" class="codigo" id="login-codigo" name="codigo" placeholder="Código de verificación" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="16" aria-describedby="login-codigo-error">
+                    <p class="campo__error" id="login-codigo-error" hidden></p>
+                </div>
+
+                <a href="/forget-password" class="olvido" data-paso="1">¿Olvidaste tu contraseña?</a>
                 <p class="aviso" id="login-aviso" role="status" aria-live="polite" hidden></p>
                 <button type="submit" class="boton" id="login">Iniciar sesión</button>
+                <button type="button" class="enlace" id="login-volver" data-paso="2" hidden>Volver e ingresar con otra cuenta</button>
                 <p class="cambiar-form">¿Aún no tienes cuenta? <button type="button" class="enlace" data-ir="register">Crear cuenta</button></p>
             </form>
         </section>

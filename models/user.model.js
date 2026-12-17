@@ -70,6 +70,31 @@ module.exports = (sequelize, DataTypes) => {
         verificacion_vence: {
             type: DataTypes.DATE,
             allowNull: true
+        },
+        // Verificación en dos pasos (solo personal). El secreto va cifrado y nunca sale por la API (ver utils/segundoFactor.js).
+        totp_secreto: {
+            type: DataTypes.TEXT,
+            allowNull: true
+        },
+        totp_activo: {
+            type: DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false
+        },
+        // Último "paso" de 30 segundos aceptado: un código ya usado no vale otra vez.
+        totp_ultimo_paso: {
+            type: DataTypes.INTEGER,
+            allowNull: true
+        },
+        // Fallos seguidos del segundo paso; al quinto se bloquea hasta totp_bloqueo.
+        totp_fallos: {
+            type: DataTypes.INTEGER,
+            allowNull: false,
+            defaultValue: 0
+        },
+        totp_bloqueo: {
+            type: DataTypes.DATE,
+            allowNull: true
         }
     }, {
         tableName: 'Usuarios',

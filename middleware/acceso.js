@@ -6,6 +6,7 @@ const { Op } = require('sequelize');
 const config = require('../config');
 const { porCorreo } = require('../utils/correo');
 const { efectivos } = require('../utils/permisos');
+const { huellaDeClave } = require('../utils/huella');
 
 const COOKIE = 'luminar_sesion';
 const DURACION_MS = 24 * 60 * 60 * 1000;
@@ -13,8 +14,6 @@ const CLIENTE = 1;
 const VENDEDOR = 2;
 const ADMIN = 3;
 
-// Huella corta de la contraseña guardada: si la contraseña cambia, las sesiones anteriores dejan de valer.
-const huella = (contrasenaCifrada) => crypto.createHash('sha256').update(String(contrasenaCifrada || '')).digest('hex').slice(0, 16);
 // Sesiones cerradas (jti -> vencimiento). Se limpian solas cuando el token ya habría vencido.
 // Viven en memoria para consultarlas rápido y también en la tabla SesionesCerradas, que se vuelve a leer al arrancar.
 const cerradas = new Map();
@@ -33,7 +32,7 @@ async function cargarCerradas(models) {
 
 function firmar(usuario) {
   return jwt.sign(
-    { usuario_id: usuario.usuario_id, rol_id: usuario.rol_id, pv: huella(usuario.contrasena), jti: crypto.randomUUID() },
+    { usuario_id: usuario.usuario_id, rol_id: usuario.rol_id, pv: huellaDeClave(usuario.contrasena), jti: crypto.randomUUID() },
     config.JWT_SECRET,
     { expiresIn: '24h' },
   );
@@ -86,7 +85,7 @@ module.exports = function crearAcceso(models) {
       try {
         const datos = jwt.verify(token, config.JWT_SECRET);
         const usuario = await User.findByPk(datos.usuario_id, { attributes: ['usuario_id', 'rol_id', 'nombre', 'apellido', 'correo_electronico', 'estado', 'contrasena', 'permisos'] });
-        const vigente = !(datos.jti && cerradas.has(datos.jti)) && datos.pv === huella(usuario && usuario.contrasena);
+        const vigente = !(datos.jti && cerradas.has(datos.jti)) && datos.pv === huellaDeClave(usuario && usuario.contrasena);
         if (usuario && usuario.estado === 'activo' && vigente) {
           req.usuario = { usuario_id: usuario.usuario_id, rol_id: usuario.rol_id, nombre: [usuario.nombre, usuario.apellido].filter(Boolean).join(' '), correo: usuario.correo_electronico, permisos: efectivos(usuario.rol_id, usuario.permisos) };
         }

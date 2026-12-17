@@ -6,7 +6,7 @@
   <title>Mi perfil | Luminar</title>
   <link rel="stylesheet" href="/css/panel.css">
 </head>
-<body class="panel" data-pagina="perfil" data-titulo="Mi perfil" data-subtitulo="Tus datos y tu contraseña">
+<body class="panel" data-pagina="perfil" data-titulo="Mi perfil" data-subtitulo="Tus datos, tu contraseña y la verificación en dos pasos">
   <main id="contenido">
     <section class="rejilla doble">
       <article class="tarjeta">
@@ -37,6 +37,11 @@
           <p class="cifra-nota error-texto" id="errorClave" role="alert"></p>
           <div class="herramientas pie-form"><button class="btn" type="submit" id="guardarClave">Cambiar contraseña</button></div>
         </form>
+      </article>
+
+      <article class="tarjeta ancha" id="tarjeta2fa" hidden>
+        <h2>Verificación en dos pasos</h2>
+        <div id="zona2fa"><p class="cifra-nota">Cargando…</p></div>
       </article>
     </section>
   </main>
@@ -138,7 +143,165 @@
         }
       });
 
+      // ---------- Verificación en dos pasos ----------
+      const zona = $('zona2fa');
+      let estado2fa = { activo: false, codigos_restantes: 0 };
+
+      const campo2fa = (etiqueta, entrada, ayuda) => {
+        const idCampo = `f${Math.random().toString(36).slice(2, 8)}`;
+        entrada.id = idCampo;
+        return el('div', { clase: 'campo ancho' }, el('label', { for: idCampo, texto: etiqueta }), entrada, ayuda ? el('small', { texto: ayuda }) : null);
+      };
+      const entradaClave = () => el('input', { type: 'password', autocomplete: 'current-password', maxlength: 128 });
+      const entradaCodigo = () => el('input', { type: 'text', autocomplete: 'one-time-code', autocapitalize: 'off', spellcheck: 'false', maxlength: 16, inputmode: 'text' });
+      const textoError = () => el('p', { clase: 'cifra-nota error-texto', role: 'alert' });
+
+      async function cargar2fa() {
+        try {
+          estado2fa = await pedir('/api/user/yo/2fa');
+          $('tarjeta2fa').hidden = !estado2fa.personal;
+          pintar2fa();
+        } catch (e) {
+          $('tarjeta2fa').hidden = false;
+          zona.replaceChildren(el('p', { clase: 'cifra-nota error-texto', texto: 'No se pudo consultar la verificación en dos pasos. Recarga la página.' }));
+        }
+      }
+
+      function pintar2fa() {
+        if (estado2fa.activo) pintarActiva(); else pintarInactiva();
+      }
+
+      // Todavía no la tiene: se explica para qué sirve y se pide la contraseña para generar el código QR.
+      function pintarInactiva() {
+        const clave = entradaClave();
+        const error = textoError();
+        const boton = el('button', { clase: 'btn', type: 'submit', texto: 'Activar' });
+        const form = el('form', { novalidate: true },
+          el('div', { clase: 'dos-pasos' },
+            el('p', {}, el('span', { clase: 'insignia', texto: 'Desactivada' })),
+            el('p', { texto: 'Además de tu contraseña, te pediremos un código de 6 dígitos de una app de autenticación (Google Authenticator, Microsoft Authenticator, Aegis, 1Password…) cada vez que entres. Así nadie puede usar tu cuenta con solo saber tu contraseña.' }),
+            campo2fa('Tu contraseña', clave, 'La pedimos para confirmar que eres tú antes de generar el código QR.'),
+            error,
+            el('div', { clase: 'herramientas' }, boton)));
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          error.textContent = '';
+          if (!clave.value) { error.textContent = 'Escribe tu contraseña.'; return; }
+          boton.disabled = true;
+          try {
+            pintarPreparada(await pedir('/api/user/2fa/preparar', { method: 'POST', body: { contrasena: clave.value } }));
+          } catch (err) {
+            error.textContent = err.message;
+            boton.disabled = false;
+          }
+        });
+        zona.replaceChildren(form);
+      }
+
+      // Ya se generó el secreto: se escanea el código QR (o se escribe la clave) y se confirma con el primer código de la app.
+      function pintarPreparada({ secreto, qr }) {
+        const codigo = entradaCodigo();
+        const error = textoError();
+        const boton = el('button', { clase: 'btn', type: 'submit', texto: 'Confirmar y activar' });
+        const form = el('form', { novalidate: true },
+          el('div', { clase: 'dos-pasos' },
+            el('p', { texto: '1. En tu app de autenticación elige «Añadir cuenta» y escanea este código QR.' }),
+            el('div', { clase: 'dos-pasos__qr' },
+              el('img', { src: qr, alt: 'Código QR para añadir Luminar a tu app de autenticación', width: 184, height: 184 }),
+              el('div', { clase: 'dos-pasos__manual' },
+                el('p', { texto: '¿No puedes escanearlo? Escribe esta clave en la app:' }),
+                el('div', { clase: 'dos-pasos__clave', texto: secreto.match(/.{1,4}/g).join(' ') }))),
+            el('p', { texto: '2. Escribe el código de 6 dígitos que muestra la app para confirmar que quedó bien.' }),
+            campo2fa('Código de la app', codigo),
+            error,
+            el('div', { clase: 'herramientas' }, boton, el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: pintar2fa }))));
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          error.textContent = '';
+          if (!codigo.value.trim()) { error.textContent = 'Escribe el código de 6 dígitos de la app.'; return; }
+          boton.disabled = true;
+          try {
+            const { codigos } = await pedir('/api/user/2fa/activar', { method: 'POST', body: { codigo: codigo.value.trim() } });
+            aviso('Verificación en dos pasos activada.', 'ok');
+            mostrarCodigos(codigos);
+          } catch (err) {
+            error.textContent = err.message;
+            boton.disabled = false;
+          }
+        });
+        zona.replaceChildren(form);
+        codigo.focus();
+      }
+
+      // Los códigos de respaldo solo se ven una vez, al crearlos.
+      function mostrarCodigos(codigos) {
+        const copiar = async () => {
+          try { await navigator.clipboard.writeText(codigos.join('\n')); aviso('Códigos copiados.', 'ok'); }
+          catch (e) { aviso('No se pudieron copiar. Selecciónalos y cópialos a mano.', 'error'); }
+        };
+        zona.replaceChildren(el('div', { clase: 'dos-pasos' },
+          el('p', {}, el('span', { clase: 'insignia ok', texto: 'Activada' })),
+          el('p', { texto: 'Guarda estos 10 códigos de respaldo en un lugar seguro, como un gestor de contraseñas. Cada uno sirve una sola vez para entrar si pierdes el celular. No volverán a mostrarse.' }),
+          el('ul', { clase: 'codigos-respaldo' }, codigos.map((c) => el('li', { texto: c }))),
+          el('div', { clase: 'herramientas' },
+            el('button', { clase: 'btn sec', type: 'button', texto: 'Copiar los códigos', onclick: copiar }),
+            el('button', { clase: 'btn', type: 'button', texto: 'Ya los guardé', onclick: cargar2fa }))));
+      }
+
+      function pintarActiva() {
+        const quedan = estado2fa.codigos_restantes;
+        const aviso2 = quedan === 0 ? 'No te queda ningún código de respaldo.' : quedan === 1 ? 'Te queda 1 código de respaldo.' : `Te quedan ${quedan} códigos de respaldo.`;
+        zona.replaceChildren(el('div', { clase: 'dos-pasos' },
+          el('p', {}, el('span', { clase: 'insignia ok', texto: 'Activada' })),
+          el('p', { texto: 'Cada vez que entres te pediremos el código de tu app de autenticación.' }),
+          el('p', { clase: quedan <= 2 ? 'poco' : '', texto: aviso2 + (quedan <= 2 ? ' Genera códigos nuevos para no quedarte sin acceso.' : '') }),
+          el('div', { clase: 'herramientas' },
+            el('button', { clase: 'btn sec', type: 'button', texto: 'Generar códigos nuevos', onclick: () => confirmar2fa({
+              titulo: 'Generar códigos de respaldo nuevos',
+              ayuda: 'Los códigos que tienes ahora dejarán de servir.',
+              textoBoton: 'Generar códigos',
+              enviar: async (contrasena, codigo) => mostrarCodigos((await pedir('/api/user/2fa/codigos', { method: 'POST', body: { contrasena, codigo } })).codigos),
+            }) }),
+            el('button', { clase: 'btn peligro', type: 'button', texto: 'Desactivar', onclick: () => confirmar2fa({
+              titulo: 'Desactivar la verificación en dos pasos',
+              ayuda: 'Volverás a entrar solo con tu contraseña. Tendrás que configurar la app otra vez si la activas de nuevo.',
+              textoBoton: 'Desactivar',
+              peligro: true,
+              enviar: async (contrasena, codigo) => {
+                await pedir('/api/user/2fa/desactivar', { method: 'POST', body: { contrasena, codigo } });
+                aviso('Verificación en dos pasos desactivada.', 'ok');
+                await cargar2fa();
+              },
+            }) }))));
+      }
+
+      // Generar códigos nuevos o desactivar: piden la contraseña y un código (de la app o de respaldo).
+      function confirmar2fa({ titulo, ayuda, textoBoton, peligro, enviar }) {
+        const clave = entradaClave();
+        const codigo = entradaCodigo();
+        const error = textoError();
+        const boton = el('button', { clase: peligro ? 'btn peligro' : 'btn', type: 'submit', texto: textoBoton });
+        const form = el('form', { novalidate: true },
+          el('div', { clase: 'dos-pasos' },
+            el('h3', { texto: titulo }),
+            el('p', { texto: ayuda }),
+            campo2fa('Tu contraseña', clave),
+            campo2fa('Código de la app o de respaldo', codigo),
+            error,
+            el('div', { clase: 'herramientas' }, boton, el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: pintar2fa }))));
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          error.textContent = '';
+          if (!clave.value || !codigo.value.trim()) { error.textContent = 'Escribe tu contraseña y un código.'; return; }
+          boton.disabled = true;
+          try { await enviar(clave.value, codigo.value.trim()); } catch (err) { error.textContent = err.message; boton.disabled = false; }
+        });
+        zona.replaceChildren(form);
+        clave.focus();
+      }
+
       cargar();
+      cargar2fa();
     })();
   </script>
 </body>

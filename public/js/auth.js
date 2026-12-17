@@ -4,6 +4,7 @@ class AuthController {
         this.API_ROUTES = {
             register: '/api/user',
             login: '/api/user/login',
+            login2fa: '/api/user/login/2fa',
             createClient: '/api/client' // Ruta para crear cliente
         };
 
@@ -16,6 +17,9 @@ class AuthController {
         this.EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         // 8 a 128 caracteres con letras y números; los símbolos están permitidos.
         this.PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
+
+        // Ticket de cinco minutos que entrega el servidor cuando la cuenta pide un segundo paso; nunca se guarda en el navegador.
+        this.ticket2fa = null;
 
         document.addEventListener('DOMContentLoaded', () => this.initializeEventListeners());
     }
@@ -65,6 +69,12 @@ class AuthController {
 
         registerForm.addEventListener('submit', (e) => this.handleRegister(e));
         loginForm.addEventListener('submit', (e) => this.handleLogin(e));
+        document.getElementById('login-volver')?.addEventListener('click', () => {
+            document.getElementById('login-password').value = '';
+            this.mostrarPaso(1);
+            this.showNotice('login', '', 'error');
+            document.getElementById('login-email').focus();
+        });
     }
 
     // ---------- Mensajes ----------
@@ -235,6 +245,8 @@ class AuthController {
     // ---------- Inicio de sesión ----------
     async handleLogin(event) {
         event?.preventDefault();
+        // Con la verificación en dos pasos, el servidor ya aceptó la contraseña y falta el código.
+        if (this.ticket2fa) return this.handleSecondStep();
         ['email', 'password'].forEach((id) => this.clearFieldError(`login-${id}`));
         this.showNotice('login', '', 'error');
 
@@ -263,6 +275,13 @@ class AuthController {
                 throw falla;
             }
 
+            if (data.requiere_2fa) {
+                this.setBusy('login', false);
+                this.ticket2fa = data.ticket;
+                this.mostrarPaso(2);
+                return;
+            }
+
             // El servidor ya devuelve el cliente_id de las cuentas de cliente.
             this.saveUserData(data);
             this.handleAuthSuccess('login', data, 'Inicio de sesión correcto. Entrando...');
@@ -277,6 +296,62 @@ class AuthController {
                 enlace.textContent = ' Pedir un enlace nuevo';
                 aviso.append(enlace);
             }
+        }
+    }
+
+    // El formulario de ingreso tiene dos pantallas: 1 = correo y contraseña, 2 = código de la verificación en dos pasos.
+    mostrarPaso(paso) {
+        document.querySelectorAll('#login-form [data-paso]').forEach((nodo) => { nodo.hidden = Number(nodo.dataset.paso) !== paso; });
+        document.getElementById('titulo-login').textContent = paso === 2 ? 'Verifica que eres tú' : 'Iniciar sesión';
+        const boton = document.getElementById('login');
+        boton.textContent = paso === 2 ? 'Verificar' : 'Iniciar sesión';
+        delete boton.dataset.texto;
+        if (paso === 2) {
+            setTimeout(() => document.getElementById('login-codigo').focus(), 50);
+        } else {
+            this.ticket2fa = null;
+            document.getElementById('login-codigo').value = '';
+            this.clearFieldError('login-codigo');
+        }
+    }
+
+    async handleSecondStep() {
+        this.clearFieldError('login-codigo');
+        this.showNotice('login', '', 'error');
+        const codigo = document.getElementById('login-codigo').value.trim();
+        if (!this.applyErrors(codigo ? {} : { 'login-codigo': 'Escribe el código de 6 dígitos de tu app, o un código de respaldo.' })) return;
+
+        this.setBusy('login', true, 'Verificando...');
+        try {
+            const response = await fetch(this.API_ROUTES.login2fa, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ ticket: this.ticket2fa, codigo })
+            });
+            const data = await this.readJson(response);
+            if (!response.ok) {
+                const falla = new Error(data.message || 'No se pudo verificar el código.');
+                falla.vencido = Boolean(data.vencido);
+                throw falla;
+            }
+
+            this.saveUserData(data);
+            // Quien entra con un código de respaldo debe saber cuántos le quedan.
+            if (typeof data.codigos_restantes === 'number') {
+                const quedan = data.codigos_restantes === 1 ? 'Te queda 1.' : `Te quedan ${data.codigos_restantes}.`;
+                this.handleAuthSuccess('login', data, `Entraste con un código de respaldo. ${quedan} Puedes generar nuevos en «Mi perfil».`, 3500);
+            } else {
+                this.handleAuthSuccess('login', data, 'Inicio de sesión correcto. Entrando...');
+            }
+        } catch (error) {
+            this.setBusy('login', false);
+            // Pasaron más de 5 minutos o cambió la contraseña: hay que empezar de nuevo.
+            if (error.vencido) {
+                document.getElementById('login-password').value = '';
+                this.mostrarPaso(1);
+            }
+            this.showNotice('login', this.friendlyMessage(error), 'error');
+            if (!error.vencido) document.getElementById('login-codigo').focus();
         }
     }
 
@@ -297,7 +372,7 @@ class AuthController {
         }
     }
 
-    handleAuthSuccess(formPrefix, data, message) {
+    handleAuthSuccess(formPrefix, data, message, demora = 1200) {
         const redirectUrl = this.REDIRECT_ROUTES[data.rol_id];
         if (!redirectUrl) {
             this.setBusy(formPrefix === 'register' ? 'register' : 'login', false);
@@ -305,7 +380,7 @@ class AuthController {
             return;
         }
         this.showNotice(formPrefix, message, 'ok');
-        setTimeout(() => { window.location.href = redirectUrl; }, 1200);
+        setTimeout(() => { window.location.href = redirectUrl; }, demora);
     }
 }
 

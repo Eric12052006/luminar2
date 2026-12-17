@@ -18,6 +18,7 @@ const { asegurarAdmin } = require('../utils/admin');
       apellido: process.env.ADMIN_APELLIDO || undefined,
     });
     console.log(`Administrador ${creada ? 'creado' : 'actualizado'}: ${usuario.correo_electronico}`);
+    if (usuario.totp_activo) console.log('Esa cuenta tiene la verificación en dos pasos activada: si perdiste el celular, quítala con node scripts/reiniciar-2fa.js ' + usuario.correo_electronico);
   } finally {
     await sequelize.close();
   }
