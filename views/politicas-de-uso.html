@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Políticas de uso - Luminar</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="/css/logo.css">
+    <link rel="stylesheet" href="/css/politicas.css">
+</head>
+<body>
+    <header class="politicas__cabecera">
+        <a href="/" class="marca" id="marca" aria-label="Luminar, ir al inicio"></a>
+    </header>
+
+    <main class="politicas">
+        <h1>Políticas de uso</h1>
+        <p class="politicas__fecha">Última actualización: 15 de diciembre de 2026</p>
+
+        <nav class="politicas__indice" aria-label="Contenido de las políticas">
+            <strong>Contenido</strong>
+            <ol>
+                <li><a href="#cuenta">Tu cuenta</a></li>
+                <li><a href="#catalogo">Catálogo, precios y disponibilidad</a></li>
+                <li><a href="#pedidos">Pedidos y pagos</a></li>
+                <li><a href="#cambios">Cambios y devoluciones</a></li>
+                <li><a href="#resenas">Reseñas</a></li>
+                <li><a href="#propiedad">Propiedad intelectual</a></li>
+                <li><a href="#prohibido">Uso prohibido</a></li>
+                <li><a href="#responsabilidad">Limitación de responsabilidad</a></li>
+                <li><a href="#modificaciones">Modificaciones</a></li>
+                <li><a href="#ley">Ley aplicable</a></li>
+                <li><a href="#contacto">Contacto</a></li>
+            </ol>
+        </nav>
+
+        <p>Al crear una cuenta o comprar en Luminar aceptas estas condiciones de uso del sitio. Titular del sitio: tienda Luminar. Razón social, NIT y dirección legal: [completar por la tienda].</p>
+
+        <h2 id="cuenta">1. Tu cuenta</h2>
+        <ul>
+            <li>La cuenta es personal. Debes dar datos verdaderos y mantenerlos al día.</li>
+            <li>Eres responsable de cuidar tu contraseña y de lo que se haga con tu cuenta. No la compartas.</li>
+            <li>Si crees que alguien más entró a tu cuenta, avísanos de inmediato.</li>
+        </ul>
+
+        <h2 id="catalogo">2. Catálogo, precios y disponibilidad</h2>
+        <p>Los precios se muestran en pesos colombianos (COP). Los productos y su disponibilidad dependen del stock, y pueden cambiar sin previo aviso. Las fotos son una guía; el color puede verse un poco distinto según tu pantalla.</p>
+
+        <h2 id="pedidos">3. Pedidos y pagos</h2>
+        <p>Un pedido se confirma cuando la tienda lo acepta y se completa el pago. Si un producto ya no está disponible, te lo avisaremos para que elijas otra opción. Usa solo medios de pago que sean tuyos o que estés autorizado a usar.</p>
+
+        <h2 id="cambios">4. Cambios y devoluciones</h2>
+        <p>Los cambios y devoluciones se gestionan según la política de cambios de la tienda; consúltala escribiendo a <a href="mailto:luminaropa@gmail.com">luminaropa@gmail.com</a></p>
+
+        <h2 id="resenas">5. Reseñas</h2>
+        <ul>
+            <li>Solo pueden dejar reseñas las personas que compraron el producto.</li>
+            <li>El contenido debe ser respetuoso: sin insultos, datos personales ni publicidad.</li>
+            <li>La tienda puede retirar las reseñas ofensivas.</li>
+        </ul>
+
+        <h2 id="propiedad">6. Propiedad intelectual</h2>
+        <p>Las imágenes, textos, el logo y la marca Luminar pertenecen a la tienda. No puedes copiarlos, modificarlos ni usarlos con fines comerciales sin permiso por escrito.</p>
+
+        <h2 id="prohibido">7. Uso prohibido</h2>
+        <ul>
+            <li>Usar el sitio para actividades ilegales o fraudulentas.</li>
+            <li>Intentar entrar a cuentas ajenas o a partes del sitio que no son públicas.</li>
+            <li>Interferir con el funcionamiento del sitio, por ejemplo con programas automáticos o ataques.</li>
+            <li>Suplantar a otra persona o dar datos falsos.</li>
+        </ul>
+
+        <h2 id="responsabilidad">8. Limitación de responsabilidad</h2>
+        <p>Hacemos lo posible para que el sitio funcione bien y la información sea correcta, pero no garantizamos que esté siempre disponible ni libre de errores. Luminar no responde por daños que surjan de interrupciones del sitio o del uso indebido de tu cuenta por no cuidar tu contraseña, en la medida que la ley lo permita.</p>
+
+        <h2 id="modificaciones">9. Modificaciones</h2>
+        <p>Podemos cambiar estas condiciones. La versión vigente es la publicada aquí, con su fecha de actualización. Si sigues usando el sitio después de un cambio, aceptas la nueva versión.</p>
+
+        <h2 id="ley">10. Ley aplicable</h2>
+        <p>Estas condiciones se rigen por las leyes de Colombia.</p>
+
+        <h2 id="contacto">11. Contacto</h2>
+        <p>Correo: <a href="mailto:luminaropa@gmail.com">luminaropa@gmail.com</a><br>
+        Teléfono: <a href="tel:+573134717406">+57 3134717406</a></p>
+
+        <p class="politicas__cruce">Para saber cómo tratamos tus datos, lee nuestra <a href="/privacy-policy">política de privacidad</a>.</p>
+
+        <p class="politicas__volver"><button type="button" class="boton-volver" id="volver">Volver</button></p>
+    </main>
+
+    <footer class="politicas__pie">
+        <p>Luminar · <a href="mailto:luminaropa@gmail.com">luminaropa@gmail.com</a> · +57 3134717406</p>
+    </footer>
+
+    <script src="/js/cabecera.js"></script>
+    <script>
+        if (window.LogoLuminar) document.getElementById('marca').append(window.LogoLuminar({ grande: true }));
+        document.getElementById('volver').addEventListener('click', function () {
+            if (window.history.length > 1) window.history.back();
+            else window.location.href = '/';
+        });
+    </script>
+</body>
+</html>

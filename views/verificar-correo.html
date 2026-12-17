@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Confirma tu correo - Luminar</title>
+    <link rel="stylesheet" href="/css/logo.css">
+    <link rel="stylesheet" href="/css/forget-password.css">
+</head>
+<body>
+    <a href="/" class="marca" id="marca" aria-label="Luminar, ir al inicio"></a>
+
+    <main class="tarjeta">
+        <h1>Confirma tu correo</h1>
+        <p class="intro" id="intro">Estamos confirmando tu correo…</p>
+
+        <p class="mensaje" id="mensaje" role="status" aria-live="polite" hidden></p>
+
+        <form id="reenviarForm" novalidate hidden>
+            <div class="campo">
+                <label for="email">Correo electrónico</label>
+                <input type="email" id="email" name="email" autocomplete="username" required>
+            </div>
+            <button type="submit" class="boton" id="reenviar">Enviar un enlace nuevo</button>
+        </form>
+
+        <p class="volver"><a href="/">Ir a iniciar sesión</a></p>
+    </main>
+
+    <script src="/js/cabecera.js"></script>
+    <script>
+        (function () {
+            var params = new URLSearchParams(window.location.search);
+            var correo = (params.get('email') || '').trim();
+            var token = (params.get('token') || '').trim();
+            var intro = document.getElementById('intro');
+            var mensaje = document.getElementById('mensaje');
+            var formulario = document.getElementById('reenviarForm');
+            var campoCorreo = document.getElementById('email');
+            var boton = document.getElementById('reenviar');
+
+            function avisar(texto, tipo) {
+                mensaje.textContent = texto;
+                mensaje.className = 'mensaje mensaje--' + tipo;
+                mensaje.hidden = !texto;
+            }
+            function pedirOtro(texto) {
+                intro.textContent = texto;
+                campoCorreo.value = correo;
+                formulario.hidden = false;
+            }
+            function enviar(url, cuerpo) {
+                return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
+                    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, datos: d }; }); });
+            }
+
+            if (!correo || !token) {
+                pedirOtro('Abre el enlace que te enviamos por correo, o pide uno nuevo aquí.');
+            } else {
+                enviar('/api/user/verificar-correo', { correo_electronico: correo, token: token }).then(function (r) {
+                    if (r.ok) {
+                        intro.textContent = 'Tu cuenta ya está activa.';
+                        avisar('Correo confirmado. Ya puedes ingresar con tu contraseña.', 'ok');
+                    } else {
+                        pedirOtro('Este enlace no es válido o ya venció.');
+                        avisar(r.datos.message || 'No se pudo confirmar el correo.', 'error');
+                    }
+                }).catch(function () {
+                    pedirOtro('No pudimos comunicarnos con el servidor.');
+                    avisar('Revisa tu conexión e inténtalo de nuevo.', 'error');
+                });
+            }
+
+            formulario.addEventListener('submit', function (e) {
+                e.preventDefault();
+                var valor = campoCorreo.value.trim();
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) return avisar('Escribe un correo electrónico válido.', 'error');
+                boton.disabled = true;
+                enviar('/api/user/reenviar-verificacion', { correo_electronico: valor }).then(function (r) {
+                    avisar(r.datos.message || 'Listo.', r.ok ? 'ok' : 'error');
+                }).catch(function () {
+                    avisar('No se pudo enviar. Inténtalo de nuevo.', 'error');
+                }).then(function () { boton.disabled = false; });
+            });
+        })();
+    </script>
+</body>
+</html>

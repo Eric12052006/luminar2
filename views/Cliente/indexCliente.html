@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!--==FLATICON==-->
+    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css'>
+    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-straight/css/uicons-regular-straight.css'>
+
+    <!--==SWIPER CSS==-->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+
+    <!--==CSS==-->
+    <link rel="stylesheet" href="css/style.css">
+    <title>Página de Inicio - LUMINAR</title>
+    <link rel="stylesheet" href="/css/cabecera.css">
+</head>
+
+<body>
+    <!--== HEADER ==-->
+    <header class="header">
+        <div class="header__top">
+            <div class="header__container container">
+                <div class="header__contact">
+                    <span>luminaropa@gmail.com</span>
+                    <span>+57 3134717406</span>
+                </div>
+
+                <p class="header__alert-news">LUMINAR</p>
+
+                <a href="/" class="header__top-action" data-cerrar-sesion>
+                    Cierre de sesión
+                </a>
+            </div>
+        </div>
+
+        <nav class="nav container">
+            <a href="/indexCliente" class="nav__logo">
+                <img src="assets/img/Logo-Luminar.svg" alt="Logo Luminar" class="nav__logo-img">
+            </a>
+
+            <div class="nav__menu" id="nav__menu">
+                <ul class="nav__list">
+                    <li class="nav__item">
+                        <a href="/indexCliente" class="nav__link active-link">INICIO</a>
+                    </li>
+                    <li class="nav__item">
+                        <a href="/shopCliente" class="nav__link">Tienda</a>
+                    </li>
+                    <li class="nav__item">
+                        <a href="/editarperfilCliente" class="nav__link">Mi cuenta</a>
+                    </li>
+                    <li class="nav__item">
+                        <a href="/ordersCliente" class="nav__link">Pedidos</a>
+                    </li>
+                </ul>
+
+                <div class="header_search">
+                    <input type="text" placeholder="Buscar productos..." class="form__input">
+               <!--  <button class="search__btn">
+                    <i class="fi fi-rr-search"></i>
+                </button> -->
+                </div>
+            </div>
+
+            <div class="header__user-actions">
+                <a href="/whishlistCliente" class="header__action-btn">
+                    <img src="assets/img/icon-heart.svg" alt="Lista de Deseos">
+                    <span class="count"></span>
+                </a>
+
+                <a href="/cartCliente" class="header__action-btn">
+                    <img src="assets/img/icon-cart.svg" alt="Carrito">
+                    <span class="count"></span>
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <!--=== HOME ===-->
+    <section class="home section--lg">
+        <div class="home__container container grid">
+            <div class="home__content">
+                <span class="home__subtitle">Promociones Calientes</span>
+                <h1 class="home__title">
+                    Moda en Tendencia<span> Gran Colección</span>
+                </h1>
+                <p class="home__description">
+                    Ahorra más con cupones y hasta un 20% de descuento
+                </p>
+                <a href="/shopCliente" class="btn">Compra ahora</a>
+            </div>
+            <img src="assets/img/home-img.png" alt="Imagen Promocional" class="home__img">
+        </div>
+    </section>
+
+    <!--=== CATEGORIES ===-->
+    <section class="categories container section">
+        <h3 class="section__title">
+            <span>Popular</span> Categories
+        </h3>
+
+        <div class="categories__container swiper">
+            <div class="swiper-wrapper">
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-1.jpg" alt="Categoría T-Shirt" class="category__img">
+                    <h3 class="category__title">Blazer</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-2.jpg" alt="Categoría Bolsos" class="category__img">
+                    <h3 class="category__title">Abrigos</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-3.jpg" alt="Categoría Sandalias" class="category__img">
+                    <h3 class="category__title">Faldas</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-4.jpg" alt="Categoría Bufandas" class="category__img">
+                    <h3 class="category__title">Pantalones</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-5.jpg" alt="Categoría Zapatos" class="category__img">
+                    <h3 class="category__title">Chaquetas</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-6.jpg" alt="Categoría Funda de Almohada" class="category__img">
+                    <h3 class="category__title">Gabanes</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-7.jpg" alt="Categoría Funda de Almohada" class="category__img">
+                    <h3 class="category__title">Tops</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-8.jpg" alt="Categoría Funda de Almohada" class="category__img">
+                    <h3 class="category__title">Legis</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-9.svg" alt="Categoría Funda de Almohada" class="category__img">
+                    <h3 class="category__title">Corset</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-10.svg" alt="Categoría Funda de Almohada" class="category__img">
+                    <h3 class="category__title">Blusas</h3>
+                </a>
+                <a href="/shopCliente" class="category__item swiper-slide">
+                    <img src="assets/img/category-11.svg" alt="Categoría Funda de Almohada" class="category__img">
+                    <h3 class="category__title">Chalecos</h3>
+                </a>
+            </div>
+
+            <!-- Controles de Swiper -->
+            <div class="swiper-button-next">
+                <i class="fi fi-rr-angle-right"></i>
+            </div>
+            <div class="swiper-button-prev">
+                <i class="fi fi-rr-angle-left"></i>
+            </div>
+        </div>
+    </section>
+
+     <!--=== FOOTER ===-->
+<footer class="footer"></footer>
+
+    <!--=== SWIPER JS ===-->
+    <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+
+    <!--=== MAIN JS ===-->
+    <script src="assets/js/main.js"></script>
+
+    <!-- Inicialización de Swiper -->
+    <script>
+        const swiper = new Swiper('.swiper', {
+            loop: true,
+            navigation: {
+                nextEl: '.swiper-button-next',
+                prevEl: '.swiper-button-prev',
+            },
+            slidesPerView: 4,
+            spaceBetween: 20,
+            breakpoints: {
+                768: { slidesPerView: 2 },
+                1024: { slidesPerView: 3 },
+                1200: { slidesPerView: 4 }
+            }
+        });
+    </script>
+    <script src="/js/sesion.js"></script>
+    <script src="/js/vista-personal.js"></script>
+    <script src="/js/cabecera.js"></script>
+</body>
+
+</html>

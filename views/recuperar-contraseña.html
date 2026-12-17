@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cambia tu contraseña - Luminar</title>
+    <link rel="stylesheet" href="/css/logo.css">
+    <link rel="stylesheet" href="/css/forget-password.css">
+</head>
+<body>
+    <a href="/" class="marca" id="marca" aria-label="Luminar, ir al inicio"></a>
+
+    <main class="tarjeta">
+        <h1>Cambia tu contraseña</h1>
+        <p class="intro">Escribe el código que te enviamos por correo y elige tu nueva contraseña.</p>
+
+        <form id="recoveryForm" novalidate>
+            <div class="campo" id="campo-email" hidden>
+                <label for="email">Correo electrónico</label>
+                <input type="email" id="email" name="email" autocomplete="username" required aria-describedby="email-error">
+                <p class="campo__error" id="email-error" hidden></p>
+            </div>
+
+            <div class="campo">
+                <label for="recoveryCodeInput">Código de recuperación</label>
+                <input type="text" id="recoveryCodeInput" name="code" inputmode="numeric" autocomplete="one-time-code" required aria-describedby="code-error">
+                <p class="campo__error" id="code-error" hidden></p>
+            </div>
+
+            <div class="campo">
+                <label for="newPasswordInput">Nueva contraseña</label>
+                <div class="password-wrapper">
+                    <input type="password" id="newPasswordInput" name="newPassword" autocomplete="new-password" required minlength="8" maxlength="128" aria-describedby="pass-ayuda pass-error">
+                    <button type="button" class="toggle-password" data-toggle-for="newPasswordInput" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button>
+                </div>
+                <p class="intro" id="pass-ayuda" style="text-align:left;margin:6px 0 0;font-size:0.8rem">De 8 a 128 caracteres, con letras y números. Puede llevar símbolos.</p>
+                <p class="campo__error" id="pass-error" hidden></p>
+            </div>
+
+            <div class="campo">
+                <label for="repeatPasswordInput">Repite la contraseña</label>
+                <div class="password-wrapper">
+                    <input type="password" id="repeatPasswordInput" name="repeatPassword" autocomplete="new-password" required maxlength="128" aria-describedby="repeat-error">
+                    <button type="button" class="toggle-password" data-toggle-for="repeatPasswordInput" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button>
+                </div>
+                <p class="campo__error" id="repeat-error" hidden></p>
+            </div>
+
+            <button type="submit" class="boton" id="cambiar">Cambiar contraseña</button>
+        </form>
+
+        <p class="mensaje" id="mensaje" role="status" aria-live="polite" hidden></p>
+
+        <p class="volver"><a href="/">Volver a iniciar sesión</a> · <a href="/forget-password">Pedir un enlace nuevo</a></p>
+    </main>
+
+    <script src="/js/cabecera.js"></script>
+    <script>
+        (function () {
+            var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            var CLAVE = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
+
+            if (window.LogoLuminar) document.getElementById('marca').append(window.LogoLuminar({ grande: true }));
+
+            var params = new URLSearchParams(window.location.search);
+            var correoUrl = (params.get('email') || '').trim();
+            var codigoUrl = (params.get('code') || '').trim();
+
+            var campoEmail = document.getElementById('campo-email');
+            var email = document.getElementById('email');
+            var codigo = document.getElementById('recoveryCodeInput');
+            var clave = document.getElementById('newPasswordInput');
+            var repetir = document.getElementById('repeatPasswordInput');
+            var boton = document.getElementById('cambiar');
+            var mensaje = document.getElementById('mensaje');
+
+            email.value = correoUrl;
+            codigo.value = codigoUrl;
+            // Si el enlace no trae el correo, se pide en la página.
+            if (!correoUrl) campoEmail.hidden = false;
+
+            var errores = { email: 'email-error', code: 'code-error', pass: 'pass-error', repeat: 'repeat-error' };
+            var entradas = { email: email, code: codigo, pass: clave, repeat: repetir };
+
+            function errorEn(nombre, texto) {
+                var p = document.getElementById(errores[nombre]);
+                p.textContent = texto;
+                p.hidden = !texto;
+                if (texto) entradas[nombre].setAttribute('aria-invalid', 'true');
+                else entradas[nombre].removeAttribute('aria-invalid');
+            }
+            function mostrar(texto, tipo) {
+                mensaje.textContent = texto;
+                mensaje.className = 'mensaje mensaje--' + tipo;
+                mensaje.hidden = !texto;
+            }
+            Object.keys(entradas).forEach(function (n) {
+                entradas[n].addEventListener('input', function () { errorEn(n, ''); });
+            });
+
+            document.querySelectorAll('.toggle-password').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var campo = document.getElementById(b.dataset.toggleFor);
+                    var visible = campo.type === 'password';
+                    campo.type = visible ? 'text' : 'password';
+                    b.textContent = visible ? 'Ocultar' : 'Mostrar';
+                    b.setAttribute('aria-pressed', String(visible));
+                    b.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+                });
+            });
+
+            document.getElementById('recoveryForm').addEventListener('submit', async function (event) {
+                event.preventDefault();
+                mostrar('', 'ok');
+                Object.keys(entradas).forEach(function (n) { errorEn(n, ''); });
+
+                var correo = email.value.trim();
+                var problemas = [];
+                if (!correo) problemas.push(['email', 'Escribe tu correo electrónico.']);
+                else if (!EMAIL.test(correo)) problemas.push(['email', 'El correo no es válido. Ejemplo: nombre@correo.com']);
+                if (!codigo.value.trim()) problemas.push(['code', 'Escribe el código que recibiste por correo.']);
+                if (!clave.value) problemas.push(['pass', 'Escribe tu nueva contraseña.']);
+                else if (!CLAVE.test(clave.value)) problemas.push(['pass', 'Debe tener de 8 a 128 caracteres, con letras y números. Puede llevar símbolos.']);
+                if (!repetir.value) problemas.push(['repeat', 'Repite tu nueva contraseña.']);
+                else if (clave.value !== repetir.value) problemas.push(['repeat', 'Las contraseñas no coinciden.']);
+
+                if (problemas.length) {
+                    problemas.forEach(function (p) { errorEn(p[0], p[1]); });
+                    entradas[problemas[0][0]].focus();
+                    return;
+                }
+
+                boton.disabled = true;
+                var textoOriginal = boton.textContent;
+                boton.textContent = 'Cambiando...';
+                var exito = false;
+                try {
+                    var respuesta = await fetch('/api/user/verificar-codigo/code', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ correo_electronico: correo, code: codigo.value.trim(), newPassword: clave.value })
+                    });
+                    var datos = {};
+                    try { datos = await respuesta.json(); } catch (e) { datos = {}; }
+                    if (respuesta.ok) {
+                        exito = true;
+                        mostrar('Contraseña cambiada. Ya puedes iniciar sesión', 'ok');
+                        setTimeout(function () { window.location.href = '/'; }, 2000);
+                    } else {
+                        mostrar(datos.message || 'No pudimos cambiar tu contraseña. Inténtalo de nuevo.', 'error');
+                    }
+                } catch (e) {
+                    mostrar('No pudimos conectarnos con el servidor. Revisa tu conexión e inténtalo de nuevo.', 'error');
+                } finally {
+                    if (!exito) {
+                        boton.disabled = false;
+                        boton.textContent = textoOriginal;
+                    }
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

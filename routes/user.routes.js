@@ -1,0 +1,454 @@
+// Usuarios: registro, ingreso, perfil y recuperación de contraseña.
+const crypto = require('crypto');
+const { entero } = require('../utils/valores');
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const bcrypt = require('bcryptjs');
+const nodemailer = require('nodemailer');
+const { enviarCorreo, escapar, baseUrl } = require('../utils/envios');
+const config = require('../config');
+const subida = require('../middleware/subida');
+const { abrirSesion, cerrarSesion, revocar, leerToken } = require('../middleware/acceso');
+const { normalizarCorreo, correoValido, porCorreo } = require('../utils/correo');
+const { CATALOGO, PREDETERMINADOS, guardable, efectivos } = require('../utils/permisos');
+
+const CLAVE_VALIDA = (c) => typeof c === 'string' && c.length >= 8 && c.length <= 128 && /[A-Za-z]/.test(c) && /\d/.test(c);
+const MENSAJE_CLAVE = 'La contraseña debe tener entre 8 y 128 caracteres, con letras y números';
+const MENSAJE_RECUPERACION = 'Si el correo está registrado, te enviamos un enlace para cambiar tu contraseña';
+const VIGENCIA_CODIGO_MS = 15 * 60 * 1000;
+const INTENTOS_MAXIMOS = 5;
+
+// Pedir enlaces de recuperación: 5 por IP cada 15 minutos.
+const limiteRecuperacion = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Pediste demasiados enlaces. Espera 15 minutos e inténtalo de nuevo.' },
+});
+
+module.exports = (models) => {
+  const router = express.Router();
+  const { User, Role, Client, Order, Cart, Wishlist, CodigoRecuperacion, sequelize } = models;
+  const recortar = (valor, largo) => (typeof valor === 'string' ? valor.trim().slice(0, largo) : '');
+  const { Op } = require('sequelize');
+  const sinClave = { exclude: ['contrasena', 'verificacion_hash', 'verificacion_vence'] };
+
+  const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: config.EMAIL_USER, pass: config.EMAIL_PASS },
+  });
+  // Los códigos de recuperación viven en la tabla CodigosRecuperacion, cifrados: un reinicio del servidor no los pierde
+  // ni devuelve los intentos fallidos. Hay uno por correo; pedir otro reemplaza el anterior.
+  const cifrar = (codigo) => crypto.createHash('sha256').update(String(codigo)).digest('hex');
+
+  // ---------- Ingreso y salida ----------
+  router.post('/login', async (req, res) => {
+    try {
+      const correo = normalizarCorreo(req.body.correo_electronico);
+      const { contrasena } = req.body;
+      if (!correo || typeof contrasena !== 'string' || !contrasena) {
+        return res.status(400).json({ message: 'Escribe tu correo y tu contraseña' });
+      }
+      const user = await User.findOne({ where: porCorreo(correo) });
+      // Mismo mensaje si el correo no existe o la contraseña falla, para no revelar qué cuentas existen.
+      if (!user || !(await bcrypt.compare(String(contrasena), user.contrasena))) {
+        return res.status(401).json({ message: 'Correo electrónico o contraseña incorrectos' });
+      }
+      if (user.estado !== 'activo') {
+        return res.status(403).json({ message: 'Tu cuenta está inactiva. Contacta a la tienda.' });
+      }
+      // Se avisa solo a quien ya acertó la contraseña, para no revelar qué cuentas existen.
+      if (!user.correo_verificado) {
+        return res.status(403).json({ message: 'Confirma tu correo para ingresar: te enviamos un enlace. Si no lo encuentras, pide otro.', sin_verificar: true });
+      }
+      const token = abrirSesion(res, user);
+      await user.update({ ultimo_acceso: new Date() });
+      // Las pantallas de cliente necesitan el identificador de su ficha de cliente.
+      const ficha = user.rol_id === 1 ? await Client.findOne({ where: porCorreo(user.correo_electronico) }) : null;
+      res.json({
+        token,
+        cliente_id: ficha ? ficha.cliente_id : undefined,
+        usuario_id: user.usuario_id,
+        rol_id: user.rol_id,
+        permisos: efectivos(user.rol_id, user.permisos),
+        nombre: user.nombre,
+        correo_electronico: user.correo_electronico,
+        estado: user.estado,
+      });
+    } catch (error) {
+      console.error('Error en login:', error);
+      res.status(500).json({ message: 'Error al iniciar sesión' });
+    }
+  });
+
+  router.post('/logout', async (req, res) => {
+    await revocar(leerToken(req));
+    cerrarSesion(res);
+    res.json({ message: 'Sesión cerrada' });
+  });
+
+  // ---------- Registro ----------
+  router.post('/', async (req, res) => {
+    try {
+      const { contrasena, rol_id } = req.body;
+      const nombre = typeof req.body.nombre === 'string' ? req.body.nombre.trim().slice(0, 100) : '';
+      const apellido = typeof req.body.apellido === 'string' ? req.body.apellido.trim().slice(0, 100) : '';
+      const correo_electronico = normalizarCorreo(req.body.correo_electronico);
+      if (!nombre || !correo_electronico || typeof contrasena !== 'string' || !contrasena) {
+        return res.status(400).json({ message: 'Nombre, correo y contraseña son requeridos' });
+      }
+      // Quien se registra solo (sin sesión de personal) debe aceptar las políticas.
+      const esPersonal = !!req.usuario && [2, 3].includes(req.usuario.rol_id);
+      if (!esPersonal && req.body.acepta_politicas !== true) {
+        return res.status(400).json({ message: 'Debes aceptar las políticas para crear tu cuenta' });
+      }
+      if (!CLAVE_VALIDA(contrasena)) return res.status(400).json({ message: MENSAJE_CLAVE });
+      if (!correoValido(correo_electronico)) {
+        return res.status(400).json({ message: 'El correo electrónico no es válido' });
+      }
+      if (await User.findOne({ where: porCorreo(correo_electronico) })) {
+        return res.status(400).json({ message: 'El correo electrónico ya está registrado' });
+      }
+      // Un nivel de acceso que no existe dejaría la cuenta sin permisos: solo llega uno real (y únicamente de un administrador).
+      if (rol_id && !(await Role.findByPk(rol_id))) return res.status(400).json({ message: 'El nivel de acceso elegido no existe' });
+      if (req.body.permisos !== undefined && !Array.isArray(req.body.permisos)) return res.status(400).json({ message: 'Los permisos deben ser una lista' });
+      // Solo estos campos; el rol llega únicamente si quien crea la cuenta es administrador (lo filtra server.js).
+      const user = await User.create({
+        nombre,
+        apellido,
+        correo_electronico,
+        contrasena: await bcrypt.hash(contrasena, 10),
+        rol_id: rol_id || 1,
+        // Los permisos solo cuentan para el personal del panel (nivel 2); el filtro de server.js los quita si no escribe un administrador.
+        permisos: (rol_id || 1) === 2 ? guardable(req.body.permisos) : null,
+        fecha_registro: new Date(),
+        estado: 'activo',
+        // Quien se registra solo debe confirmar su correo; las cuentas que crea el personal quedan confirmadas.
+        correo_verificado: !(config.VERIFICAR_CORREO && !req.usuario),
+      });
+      // La ficha de cliente se crea aquí cuando el formulario trae sus datos de contacto (sin sesión abierta todavía no podría crearla ella misma).
+      // Si la tienda ya tenía una ficha con ese correo, se usa esa.
+      let ficha = null;
+      if (user.rol_id === 1 && typeof req.body.telefono === 'string') {
+        ficha = await Client.findOne({ where: porCorreo(correo_electronico) })
+          || await Client.create({ nombre, apellido, correo_electronico, telefono: recortar(req.body.telefono, 15) || null, direccion: recortar(req.body.direccion, 500) || null, fecha_registro: new Date() });
+      }
+      const cliente_id = ficha ? ficha.cliente_id : undefined;
+      if (!user.correo_verificado) {
+        await enviarEnlaceDeConfirmacion(user);
+        return res.status(201).json({ ...publico(user), cliente_id, verificar: true, message: 'Te enviamos un enlace para confirmar tu correo. Ábrelo y luego ingresa.' });
+      }
+      // Quien se registra queda con la sesión iniciada; si un administrador crea la cuenta, conserva la suya.
+      const token = req.usuario ? undefined : abrirSesion(res, user);
+      const respuesta = publico(user);
+      res.status(201).json({ ...respuesta, cliente_id, token });
+    } catch (error) {
+      console.error('Error en registro:', error);
+      res.status(500).json({ message: 'Error al crear usuario' });
+    }
+  });
+
+  // ---------- Confirmar el correo ----------
+  const VIGENCIA_VERIFICACION_MS = 48 * 60 * 60 * 1000;
+  // Genera un enlace nuevo (el anterior deja de valer), guarda solo su huella y lo manda por correo.
+  async function enviarEnlaceDeConfirmacion(user) {
+    const token = crypto.randomBytes(24).toString('hex');
+    await user.update({ verificacion_hash: cifrar(token), verificacion_vence: new Date(Date.now() + VIGENCIA_VERIFICACION_MS) });
+    const enlace = `${baseUrl()}/verificar-correo?email=${encodeURIComponent(user.correo_electronico)}&token=${token}`;
+    await enviarCorreo({
+      para: user.correo_electronico,
+      asunto: 'Confirma tu correo en Luminar',
+      texto: `Confirma tu correo para activar tu cuenta (el enlace vale 48 horas): ${enlace}`,
+      html: `<p>Hola ${escapar(user.nombre)}, gracias por crear tu cuenta en Luminar.</p>
+             <p><a href="${enlace}">Confirmar mi correo</a> (el enlace vale 48 horas)</p>
+             <p>Si no creaste esta cuenta, ignora este mensaje.</p>`,
+    });
+  }
+
+  router.post('/verificar-correo', async (req, res) => {
+    try {
+      const correo = normalizarCorreo(req.body.correo_electronico);
+      const { token } = req.body;
+      const invalido = () => res.status(400).json({ message: 'El enlace no es válido o ya venció. Pide uno nuevo.' });
+      if (!correo || typeof token !== 'string' || !token.trim()) return invalido();
+      const user = await User.findOne({ where: porCorreo(correo) });
+      if (!user || !user.verificacion_hash || !user.verificacion_vence || Date.now() > user.verificacion_vence.getTime()) return invalido();
+      if (!crypto.timingSafeEqual(Buffer.from(cifrar(token.trim())), Buffer.from(user.verificacion_hash))) return invalido();
+      await user.update({ correo_verificado: true, verificacion_hash: null, verificacion_vence: null });
+      res.json({ message: 'Correo confirmado. Ya puedes ingresar.' });
+    } catch (error) {
+      console.error('Error al confirmar el correo:', error);
+      res.status(500).json({ message: 'No se pudo confirmar el correo' });
+    }
+  });
+
+  router.post('/reenviar-verificacion', limiteRecuperacion, async (req, res) => {
+    const respuesta = { message: 'Si la cuenta está pendiente de confirmar, te enviamos un enlace nuevo.' };
+    try {
+      const correo = normalizarCorreo(req.body.correo_electronico);
+      const user = correo ? await User.findOne({ where: porCorreo(correo) }) : null;
+      if (user && !user.correo_verificado) await enviarEnlaceDeConfirmacion(user);
+    } catch (error) {
+      console.error('Error al reenviar la confirmación:', error.message);
+    }
+    // Misma respuesta exista o no la cuenta, para no revelar quién está registrado.
+    res.json(respuesta);
+  });
+
+  // ---------- Consulta ----------
+  // Lo que se muestra de una cuenta: sin la contraseña y con los permisos que realmente tiene.
+  function publico(user) {
+    const datos = user.toJSON();
+    delete datos.contrasena;
+    delete datos.verificacion_hash;
+    delete datos.verificacion_vence;
+    datos.permisos = efectivos(datos.rol_id, user.permisos);
+    return datos;
+  }
+
+  // Lista de permisos que se pueden dar (para la pantalla de Usuarios) y los de la cuenta actual.
+  router.get('/permisos/catalogo', (req, res) => {
+    if (req.usuario.rol_id !== 3) return res.status(403).json({ message: 'No tienes permiso para esta acción' });
+    res.json({ catalogo: CATALOGO, predeterminados: PREDETERMINADOS });
+  });
+  router.get('/yo/permisos', (req, res) => {
+    res.json({ usuario_id: req.usuario.usuario_id, rol_id: req.usuario.rol_id, permisos: req.usuario.permisos });
+  });
+
+  router.get('/', async (req, res) => {
+    try {
+      res.json((await User.findAll({ include: [{ model: Role, attributes: ['nombre_rol'] }], attributes: sinClave })).map(publico));
+    } catch (error) {
+      console.error('Error al obtener usuarios:', error);
+      res.status(500).json({ message: 'Error al obtener usuarios' });
+    }
+  });
+
+  router.get('/:id', async (req, res) => {
+    try {
+      const user = await User.findByPk(req.params.id, { include: [{ model: Role, attributes: ['nombre_rol'] }], attributes: sinClave });
+      if (!user) return res.status(404).json({ message: 'Usuario no encontrado' });
+      res.json(publico(user));
+    } catch (error) {
+      console.error('Error al obtener usuario:', error);
+      res.status(500).json({ message: 'Error al obtener usuario' });
+    }
+  });
+
+  // Comprueba la contraseña actual de quien tiene la sesión abierta (antes de permitirle cambiarla).
+  router.post('/verify-password', async (req, res) => {
+    try {
+      const user = await User.findByPk(req.usuario.usuario_id);
+      const contrasena = req.body.contrasenaActual;
+      const esValida = !!user && typeof contrasena === 'string' && await bcrypt.compare(contrasena, user.contrasena);
+      res.json({ esValida });
+    } catch (error) {
+      console.error('Error al verificar la contraseña:', error);
+      res.status(500).json({ message: 'No se pudo verificar la contraseña' });
+    }
+  });
+
+  // ---------- Perfil ----------
+  // Debe quedar siempre al menos un administrador activo.
+  const hayOtroAdministrador = async (excluirId) =>
+    (await User.count({ where: { rol_id: 3, estado: 'activo', usuario_id: { [Op.ne]: excluirId } } })) > 0;
+
+  router.post('/:id', async (req, res) => {
+    try {
+      const user = await User.findByPk(req.params.id);
+      if (!user) return res.status(404).json({ message: 'Usuario no encontrado' });
+
+      const cambios = {};
+      for (const campo of ['nombre', 'apellido']) {
+        if (typeof req.body[campo] === 'string' && req.body[campo].trim()) cambios[campo] = req.body[campo].trim().slice(0, 100);
+      }
+      // Cambiar el correo: la ficha de cliente de la cuenta cambia con ella, para no perder carrito ni pedidos.
+      let ficha = null;
+      if (req.body.correo_electronico) {
+        const nuevo = normalizarCorreo(req.body.correo_electronico);
+        if (nuevo !== normalizarCorreo(user.correo_electronico)) {
+          if (!correoValido(nuevo)) return res.status(400).json({ message: 'El correo electrónico no es válido' });
+          const repetido = await User.findOne({ where: { [Op.and]: [porCorreo(nuevo), { usuario_id: { [Op.ne]: user.usuario_id } }] } });
+          if (repetido) return res.status(400).json({ message: 'El correo electrónico ya está registrado' });
+          ficha = await Client.findOne({ where: porCorreo(user.correo_electronico) });
+          const fichaAjena = await Client.findOne({ where: porCorreo(nuevo) });
+          if (fichaAjena && (!ficha || fichaAjena.cliente_id !== ficha.cliente_id)) {
+            return res.status(400).json({ message: 'Ese correo ya pertenece a otro cliente' });
+          }
+          cambios.correo_electronico = nuevo;
+        }
+      }
+      if (req.body.Antigua_contrasena && req.body.nueva_contrasena) {
+        // 400 y no 401: la sesión sigue vigente, solo que la contraseña escrita no coincide.
+        if (!(await bcrypt.compare(String(req.body.Antigua_contrasena), user.contrasena))) {
+          return res.status(400).json({ message: 'La contraseña actual no es correcta' });
+        }
+        if (!CLAVE_VALIDA(req.body.nueva_contrasena)) return res.status(400).json({ message: MENSAJE_CLAVE });
+        cambios.contrasena = await bcrypt.hash(req.body.nueva_contrasena, 10);
+      }
+      // Solo un administrador cambia el rol o el estado de una cuenta, y nunca deja la tienda sin administrador.
+      if (req.usuario.rol_id === 3) {
+        const esMiCuenta = user.usuario_id === req.usuario.usuario_id;
+        if (req.body.rol_id !== undefined && entero(req.body.rol_id) !== user.rol_id) {
+          const rolNuevo = entero(req.body.rol_id);
+          if (esMiCuenta) return res.status(400).json({ message: 'No puedes cambiar tu propio nivel de acceso' });
+          if (!Number.isInteger(rolNuevo) || !(await Role.findByPk(rolNuevo))) return res.status(400).json({ message: 'El nivel de acceso elegido no existe' });
+          if (user.rol_id === 3 && !(await hayOtroAdministrador(user.usuario_id))) {
+            return res.status(400).json({ message: 'Debe quedar al menos un administrador activo' });
+          }
+          cambios.rol_id = rolNuevo;
+          // Los permisos solo valen para el personal del panel (nivel 2).
+          if (rolNuevo !== 2) cambios.permisos = null;
+        }
+        if (req.body.permisos !== undefined) {
+          if (esMiCuenta) return res.status(400).json({ message: 'No puedes cambiar tus propios permisos' });
+          if (!Array.isArray(req.body.permisos)) return res.status(400).json({ message: 'Los permisos deben ser una lista' });
+          if ((cambios.rol_id || user.rol_id) !== 2) return res.status(400).json({ message: 'Solo el personal del panel tiene permisos por separado' });
+          cambios.permisos = guardable(req.body.permisos);
+        }
+        if (['activo', 'inactivo', 'suspendido'].includes(req.body.estado) && req.body.estado !== user.estado) {
+          if (req.body.estado !== 'activo') {
+            if (esMiCuenta) return res.status(400).json({ message: 'No puedes desactivar tu propia cuenta' });
+            if (user.rol_id === 3 && !(await hayOtroAdministrador(user.usuario_id))) {
+              return res.status(400).json({ message: 'Debe quedar al menos un administrador activo' });
+            }
+          }
+          cambios.estado = req.body.estado;
+        }
+      }
+
+      await sequelize.transaction(async (transaction) => {
+        await user.update(cambios, { transaction });
+        if (ficha && cambios.correo_electronico) await ficha.update({ correo_electronico: cambios.correo_electronico }, { transaction });
+      });
+      // Al cambiar su propia contraseña se cierran las demás sesiones; esta se renueva para no sacar a la persona.
+      if (cambios.contrasena && req.usuario.usuario_id === user.usuario_id) {
+        await revocar(leerToken(req));
+        await user.reload();
+        abrirSesion(res, user);
+      }
+      res.json(publico(await User.findByPk(user.usuario_id, { include: [{ model: Role, attributes: ['nombre_rol'] }], attributes: sinClave })));
+    } catch (error) {
+      console.error('Error al actualizar usuario:', error);
+      res.status(500).json({ message: 'Error al actualizar usuario' });
+    }
+  });
+
+  router.delete('/:id', async (req, res) => {
+    try {
+      if (String(req.params.id) === String(req.usuario.usuario_id)) {
+        return res.status(400).json({ message: 'No puedes eliminar tu propia cuenta' });
+      }
+      const user = await User.findByPk(req.params.id);
+      if (!user) return res.status(404).json({ message: 'Usuario no encontrado' });
+      if (user.rol_id === 3 && !(await hayOtroAdministrador(user.usuario_id))) {
+        return res.status(400).json({ message: 'Debe quedar al menos un administrador activo' });
+      }
+      const ventas = await Order.count({ where: { usuario_id: user.usuario_id } });
+      if (ventas) {
+        return res.status(409).json({ message: `No se puede eliminar: registró ${ventas} ${ventas === 1 ? 'venta' : 'ventas'}. Desactiva la cuenta en su lugar.` });
+      }
+      await sequelize.transaction(async (transaction) => {
+        const ficha = await Client.findOne({ where: porCorreo(user.correo_electronico), transaction });
+        await user.destroy({ transaction });
+        // La ficha de cliente se va con la cuenta, salvo que tenga pedidos que conservar en el historial.
+        if (ficha && !(await Order.count({ where: { cliente_id: ficha.cliente_id }, transaction }))) {
+          await Cart.destroy({ where: { cliente_id: ficha.cliente_id }, transaction });
+          await Wishlist.destroy({ where: { cliente_id: ficha.cliente_id }, transaction });
+          await ficha.destroy({ transaction });
+        }
+      });
+      res.json({ message: 'Usuario eliminado correctamente' });
+    } catch (error) {
+      if (error.name === 'SequelizeForeignKeyConstraintError') {
+        return res.status(409).json({ message: 'No se puede eliminar: la cuenta tiene registros asociados. Desactívala en su lugar.' });
+      }
+      console.error('Error al eliminar usuario:', error);
+      res.status(500).json({ message: 'Error al eliminar usuario' });
+    }
+  });
+
+  router.post('/upload-photo/:id', subida.single('profilePhoto'), async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ message: 'No se subió ningún archivo.' });
+      const user = await User.findByPk(req.params.id);
+      if (!user) return res.status(404).json({ message: 'Usuario no encontrado' });
+      const imagen_perfil = `/images/${req.file.filename}`;
+      await user.update({ imagen_perfil });
+      res.status(200).send(`Imagen subida exitosamente. Ruta: ${imagen_perfil}`);
+    } catch (error) {
+      console.error('Error al subir la imagen:', error);
+      res.status(500).json({ message: 'Error al subir la imagen' });
+    }
+  });
+
+  // ---------- Recuperar contraseña ----------
+  router.post('/Codigo/Verificar', limiteRecuperacion, async (req, res) => {
+    const correo_electronico = normalizarCorreo(req.body.correo_electronico);
+    try {
+      const user = correo_electronico ? await User.findOne({ where: porCorreo(correo_electronico) }) : null;
+      if (user) {
+        const codigo = String(crypto.randomInt(100000, 1000000));
+        await CodigoRecuperacion.upsert({ correo: correo_electronico, codigo_hash: cifrar(codigo), vence: new Date(Date.now() + VIGENCIA_CODIGO_MS), intentos: 0 });
+        const base = process.env.APP_URL || `http://localhost:${config.PORT}`;
+        const enlace = `${base}/recuperar-password?email=${encodeURIComponent(correo_electronico)}&code=${codigo}`;
+        if (process.env.CORREO_EN_CONSOLA === 'si') {
+          // Solo para pruebas locales: no se envía correo.
+          console.log(`[RECUPERACIÓN] enlace: ${enlace}`);
+        } else {
+          await transporter.sendMail({
+            from: config.EMAIL_USER,
+            to: user.correo_electronico,
+            subject: 'Código de recuperación de contraseña',
+            html: `<p>Haz clic en el siguiente enlace para recuperar tu contraseña (vale 15 minutos):</p>
+                   <p><a href="${enlace}">Cambiar mi contraseña</a></p>
+                   <p>Tu código de recuperación es: <strong>${codigo}</strong></p>`,
+          });
+        }
+      }
+      // Misma respuesta exista o no el correo, para no revelar qué cuentas existen.
+      res.status(200).json({ message: MENSAJE_RECUPERACION });
+    } catch (error) {
+      // No se devuelve 500: eso revelaría qué correos existen.
+      console.error('Error al enviar el correo:', error.message);
+      res.status(200).json({ message: MENSAJE_RECUPERACION });
+    }
+  });
+
+  router.post('/verificar-codigo/code', async (req, res) => {
+    try {
+      const correo_electronico = normalizarCorreo(req.body.correo_electronico);
+      const { code, newPassword } = req.body;
+      const guardado = correo_electronico ? await CodigoRecuperacion.findByPk(correo_electronico) : null;
+      if (!guardado || Date.now() > guardado.vence.getTime()) {
+        if (guardado) await guardado.destroy();
+        return res.status(400).json({ message: 'El código no es válido o ya venció. Pide uno nuevo.' });
+      }
+      // Un envío sin código no prueba nada: no gasta intentos ni borra el código guardado de la persona.
+      if (typeof code !== 'string' || !code.trim()) return res.status(400).json({ message: 'Escribe el código que te enviamos' });
+      if (guardado.intentos + 1 > INTENTOS_MAXIMOS) {
+        await guardado.destroy();
+        return res.status(429).json({ message: 'Demasiados intentos. Pide un código nuevo.' });
+      }
+      const intento = code.trim();
+      const coincide = crypto.timingSafeEqual(Buffer.from(cifrar(intento)), Buffer.from(guardado.codigo_hash));
+      if (!coincide) {
+        await guardado.update({ intentos: guardado.intentos + 1 });
+        return res.status(400).json({ message: 'Código incorrecto' });
+      }
+      if (!CLAVE_VALIDA(newPassword)) return res.status(400).json({ message: MENSAJE_CLAVE });
+
+      const user = await User.findOne({ where: porCorreo(correo_electronico) });
+      if (!user) return res.status(404).json({ message: 'Usuario no encontrado' });
+      await user.update({ contrasena: await bcrypt.hash(newPassword, 10) });
+      await guardado.destroy();
+      res.status(200).json({ message: 'Contraseña cambiada exitosamente' });
+    } catch (error) {
+      console.error('Error al cambiar la contraseña:', error);
+      res.status(500).json({ message: 'Error al actualizar la contraseña' });
+    }
+  });
+
+  return router;
+};

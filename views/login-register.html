@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar sesión o crear cuenta - Luminar</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
+    <link rel="stylesheet" href="/css/logo.css">
+    <link rel="stylesheet" href="/css/login.css">
+</head>
+<body>
+    <a href="/" class="marca" id="marca" aria-label="Luminar, ir al inicio"></a>
+
+    <main class="container" id="container">
+        <!-- Registro -->
+        <section class="form-container sign-up" aria-labelledby="titulo-registro">
+            <form id="register-form" novalidate>
+                <h1 id="titulo-registro">Crea tu cuenta</h1>
+                <div class="social-icons">
+                    <a href="https://www.facebook.com/profile.php?id=61550964364030" target="_blank" rel="noopener" class="social-icon" aria-label="Facebook de Luminar"><i class="fab fa-facebook-f" aria-hidden="true"></i></a>
+                    <a href="https://www.tiktok.com/@luminar.2023" target="_blank" rel="noopener" class="social-icon" aria-label="TikTok de Luminar"><i class="fab fa-tiktok" aria-hidden="true"></i></a>
+                    <a href="https://www.instagram.com/luminar.2023/" target="_blank" rel="noopener" class="social-icon" aria-label="Instagram de Luminar"><i class="fab fa-instagram" aria-hidden="true"></i></a>
+                </div>
+                <p class="ayuda">Usa tu correo electrónico para registrarte</p>
+
+                <div class="fila">
+                    <div class="campo">
+                        <label for="register-nombre" class="sr-only">Nombre</label>
+                        <input type="text" id="register-nombre" name="nombre" placeholder="Nombre" autocomplete="given-name" required aria-describedby="register-nombre-error">
+                        <p class="campo__error" id="register-nombre-error" hidden></p>
+                    </div>
+                    <div class="campo">
+                        <label for="register-apellido" class="sr-only">Apellido</label>
+                        <input type="text" id="register-apellido" name="apellido" placeholder="Apellido" autocomplete="family-name" required aria-describedby="register-apellido-error">
+                        <p class="campo__error" id="register-apellido-error" hidden></p>
+                    </div>
+                </div>
+
+                <div class="campo">
+                    <label for="register-email" class="sr-only">Correo electrónico</label>
+                    <input type="email" id="register-email" name="email" placeholder="Correo electrónico" autocomplete="email" required aria-describedby="register-email-error">
+                    <p class="campo__error" id="register-email-error" hidden></p>
+                </div>
+
+                <div class="campo">
+                    <label for="register-password" class="sr-only">Contraseña</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="register-password" name="new-password" placeholder="Contraseña (8 o más, con letras y números)" autocomplete="new-password" required minlength="8" maxlength="128" aria-describedby="register-password-error">
+                        <button type="button" class="toggle-password" data-toggle-for="register-password" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button>
+                    </div>
+                    <p class="campo__error" id="register-password-error" hidden></p>
+                </div>
+
+                <div class="campo">
+                    <label for="register-telefono" class="sr-only">Teléfono</label>
+                    <input type="tel" id="register-telefono" name="tel" placeholder="Teléfono" autocomplete="tel" inputmode="tel" required aria-describedby="register-telefono-error">
+                    <p class="campo__error" id="register-telefono-error" hidden></p>
+                </div>
+
+                <div class="campo">
+                    <label for="register-direccion" class="sr-only">Dirección</label>
+                    <input type="text" id="register-direccion" name="direccion" placeholder="Dirección" autocomplete="street-address" required aria-describedby="register-direccion-error">
+                    <p class="campo__error" id="register-direccion-error" hidden></p>
+                </div>
+
+                <div class="campo campo--check">
+                    <label class="check" for="register-politicas">
+                        <input type="checkbox" id="register-politicas" name="acepta_politicas" required aria-describedby="register-politicas-error">
+                        <span>Acepto las <a href="/politicas-de-uso" target="_blank" rel="noopener">políticas de uso</a> y la <a href="/privacy-policy" target="_blank" rel="noopener">política de privacidad</a></span>
+                    </label>
+                    <p class="campo__error" id="register-politicas-error" hidden></p>
+                </div>
+
+                <p class="aviso" id="register-aviso" role="status" aria-live="polite" hidden></p>
+                <button type="submit" class="boton" id="register">Crear cuenta</button>
+                <p class="cambiar-form">¿Ya tienes cuenta? <button type="button" class="enlace" data-ir="login">Inicia sesión</button></p>
+            </form>
+        </section>
+
+        <!-- Inicio de sesión -->
+        <section class="form-container sign-in" aria-labelledby="titulo-login">
+            <form id="login-form" novalidate>
+                <h1 id="titulo-login">Iniciar sesión</h1>
+                <div class="social-icons">
+                    <a href="https://www.facebook.com/profile.php?id=61550964364030" target="_blank" rel="noopener" class="social-icon" aria-label="Facebook de Luminar"><i class="fab fa-facebook-f" aria-hidden="true"></i></a>
+                    <a href="https://www.tiktok.com/@luminar.2023" target="_blank" rel="noopener" class="social-icon" aria-label="TikTok de Luminar"><i class="fab fa-tiktok" aria-hidden="true"></i></a>
+                    <a href="https://www.instagram.com/luminar.2023/" target="_blank" rel="noopener" class="social-icon" aria-label="Instagram de Luminar"><i class="fab fa-instagram" aria-hidden="true"></i></a>
+                </div>
+                <p class="ayuda">Usa tu correo electrónico y tu contraseña</p>
+
+                <div class="campo">
+                    <label for="login-email" class="sr-only">Correo electrónico</label>
+                    <input type="email" id="login-email" name="email" placeholder="Correo electrónico" autocomplete="email" required aria-describedby="login-email-error">
+                    <p class="campo__error" id="login-email-error" hidden></p>
+                </div>
+
+                <div class="campo">
+                    <label for="login-password" class="sr-only">Contraseña</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="login-password" name="password" placeholder="Contraseña" autocomplete="current-password" required aria-describedby="login-password-error">
+                        <button type="button" class="toggle-password" data-toggle-for="login-password" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button>
+                    </div>
+                    <p class="campo__error" id="login-password-error" hidden></p>
+                </div>
+
+                <a href="/forget-password" class="olvido">¿Olvidaste tu contraseña?</a>
+                <p class="aviso" id="login-aviso" role="status" aria-live="polite" hidden></p>
+                <button type="submit" class="boton" id="login">Iniciar sesión</button>
+                <p class="cambiar-form">¿Aún no tienes cuenta? <button type="button" class="enlace" data-ir="register">Crear cuenta</button></p>
+            </form>
+        </section>
+
+        <!-- Panel deslizante (solo en pantallas grandes) -->
+        <div class="toggle-container">
+            <div class="toggle">
+                <div class="toggle-panel toggle-left">
+                    <h2>¡Bienvenido de nuevo!</h2>
+                    <p>Inicia sesión con tus datos para acceder a tu cuenta</p>
+                    <button type="button" class="hidden" id="signIn">Iniciar sesión</button>
+                </div>
+                <div class="toggle-panel toggle-right">
+                    <h2>¡Hola!</h2>
+                    <p>Regístrate para acceder a todos nuestros servicios</p>
+                    <button type="button" class="hidden" id="signUp">Crear cuenta</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="/js/cabecera.js"></script>
+    <script src="/js/auth.js"></script>
+</body>
+</html>

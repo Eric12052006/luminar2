@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Productos | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+</head>
+<body class="panel" data-pagina="productos" data-titulo="Productos" data-subtitulo="Catálogo, precios e inventario de la tienda">
+  <main id="contenido">
+    <section class="rejilla" aria-label="Resumen del inventario">
+      <article class="tarjeta"><span>Prendas</span><p class="cifra" id="resPrendas">—</p><span class="cifra-nota">Productos en el catálogo</span></article>
+      <article class="tarjeta"><span>Unidades en stock</span><p class="cifra" id="resUnidades">—</p><span class="cifra-nota">Suma de todas las existencias</span></article>
+      <article class="tarjeta"><span>Valor del inventario</span><p class="cifra" id="resValor">—</p><span class="cifra-nota">Precio por unidades en stock</span></article>
+      <article class="tarjeta"><span>Agotadas</span><p class="cifra" id="resAgotadas">—</p><span class="cifra-nota">Sin unidades disponibles</span></article>
+    </section>
+
+    <section class="herramientas">
+      <div class="filtro"><label for="buscar">Buscar</label><input class="entrada" id="buscar" type="search" placeholder="Nombre de la prenda"></div>
+      <div class="filtro"><label for="filtroCategoria">Categoría</label><select class="selector" id="filtroCategoria"><option value="">Todas las categorías</option></select></div>
+      <div class="filtro"><label for="filtroEstado">Estado</label><select class="selector" id="filtroEstado">
+        <option value="">Todos los estados</option>
+        <option value="activo">Activo</option>
+        <option value="agotado">Agotado</option>
+        <option value="inactivo">Inactivo</option>
+      </select></div>
+      <label class="casilla"><input type="checkbox" id="filtroPoco"> Solo poco stock (5 o menos)</label>
+      <button class="btn espacio" type="button" id="btnNuevo">Nuevo producto</button>
+    </section>
+
+    <div class="tabla-caja">
+      <table class="tabla">
+        <thead><tr><th>Foto</th><th>Nombre</th><th>Categoría</th><th>Tallas (unidades)</th><th>Color</th><th class="num">Precio</th><th class="num">Stock</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="cuerpo"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (async function () {
+      await Panel.listo;
+      const { el, pedir, pesos, insignia, filaVacia, aviso, confirmar } = Panel;
+      const $ = (id) => document.getElementById(id);
+      const VACIA = '/assets/img/producto-vacio.svg';
+      let productos = [];
+      let categorias = [];
+
+      const nombreCategoria = (p) => (p.Categoria && p.Categoria.nombre_categoria) || '—';
+      const stockDe = (p) => Number(p.cantidad_stock) || 0;
+      // "S 2 · M 0 · L 5": las unidades de cada talla. Una prenda sin tallas muestra solo "Talla única".
+      const tallasTexto = (p) => {
+        const v = (p.Variantes || []).filter((x) => x.talla);
+        return v.length ? v.map((x) => `${x.talla} ${x.stock}`).join(' · ') : 'Talla única';
+      };
+
+      function resumen() {
+        $('resPrendas').textContent = productos.length;
+        $('resUnidades').textContent = productos.reduce((s, p) => s + stockDe(p), 0);
+        $('resValor').textContent = pesos(productos.reduce((s, p) => s + Number(p.precio) * stockDe(p), 0));
+        $('resAgotadas').textContent = productos.filter((p) => stockDe(p) === 0 || p.estado === 'agotado').length;
+      }
+
+      function insigniaStock(p) {
+        const n = stockDe(p);
+        if (n === 0) return el('span', { clase: 'insignia error', texto: 'Agotado' });
+        if (n <= 5) return el('span', { clase: 'insignia espera', texto: 'Poco stock' });
+        return null;
+      }
+
+      function dibujar() {
+        const texto = $('buscar').value.trim().toLowerCase();
+        const cat = $('filtroCategoria').value;
+        const est = $('filtroEstado').value;
+        const poco = $('filtroPoco').checked;
+        const lista = productos.filter((p) =>
+          (!texto || String(p.nombre_producto).toLowerCase().includes(texto)) &&
+          (!cat || String(p.categoria_id) === cat) &&
+          (!est || p.estado === est) &&
+          (!poco || stockDe(p) <= 5));
+        const cuerpo = $('cuerpo');
+        if (!productos.length) return filaVacia(cuerpo, 9, 'Aún no hay productos. Usa "Nuevo producto" para agregar el primero.');
+        if (!lista.length) return filaVacia(cuerpo, 9, 'Ningún producto coincide con los filtros.');
+        cuerpo.replaceChildren(...lista.map((p) => el('tr', {},
+          el('td', {}, el('img', { clase: 'mini', src: p.imagenes || VACIA, alt: p.nombre_producto, onerror: (e) => { e.target.src = VACIA; } })),
+          el('td', { texto: p.nombre_producto }),
+          el('td', { texto: nombreCategoria(p) }),
+          el('td', { texto: tallasTexto(p) }),
+          el('td', { texto: p.color || '—' }),
+          el('td', { clase: 'num', texto: pesos(p.precio) }),
+          el('td', { clase: 'num' }, `${stockDe(p)} `, insigniaStock(p)),
+          el('td', {}, insignia(p.estado)),
+          el('td', {}, el('div', { clase: 'acciones' },
+            Panel.tiene('productos.editar') ? el('button', { clase: 'btn sec sm', type: 'button', texto: 'Editar', onclick: () => abrirFormulario(p) }) : null,
+            Panel.tiene('productos.editar') ? el('button', { clase: 'btn sec sm', type: 'button', texto: 'Ajustar stock', onclick: () => abrirStock(p) }) : null,
+            Panel.tiene('productos.editar') ? el('button', { clase: 'btn peligro sm', type: 'button', texto: 'Eliminar', onclick: () => eliminar(p) }) : null)))));
+      }
+
+      async function cargar() {
+        try {
+          productos = await pedir('/api/product');
+          resumen();
+          dibujar();
+        } catch (error) {
+          aviso(error.message, 'error');
+          filaVacia($('cuerpo'), 9, 'No se pudieron cargar los productos. Recarga la página.');
+        }
+      }
+
+      function ventana(titulo, cuerpo, pie) {
+        const v = el('dialog', { clase: 'ventana' },
+          el('div', { clase: 'ventana__cabeza' }, el('h2', { texto: titulo }),
+            el('button', { clase: 'btn sec sm', type: 'button', 'aria-label': 'Cerrar', texto: 'Cerrar', onclick: () => v.close() })),
+          el('div', { clase: 'ventana__cuerpo' }, cuerpo),
+          el('div', { clase: 'ventana__pie' }, pie(() => v.close())));
+        v.addEventListener('close', () => v.remove());
+        document.body.append(v);
+        v.showModal();
+        return v;
+      }
+
+      const campo = (etiqueta, control, ancho, nota) =>
+        el('div', { clase: `campo${ancho ? ' ancho' : ''}` }, el('label', { for: control.id, texto: etiqueta }), control, nota ? el('small', { texto: nota }) : null);
+
+      // Filas "talla + unidades". mapa() devuelve { S: 2, M: 0 } o lanza un Error que explica qué corregir.
+      function editorTallas(p) {
+        const filas = el('div', { clase: 'tallas' });
+        const total = el('small', { clase: 'tallas__total' });
+        const unidades = () => [...filas.querySelectorAll('.tallas__fila')].reduce((s, f) => s + (Number(f.querySelector('.t-unidades').value) || 0), 0);
+        const refrescar = () => { total.textContent = `Total: ${unidades()} unidades`; };
+        const fila = (talla, stock) => {
+          const nombre = el('input', { type: 'text', clase: 't-nombre', maxlength: 10, placeholder: 'Talla (S, M, 38…)', 'aria-label': 'Talla', value: talla });
+          const cantidad = el('input', { type: 'number', clase: 't-unidades', min: 0, step: 1, 'aria-label': 'Unidades', value: stock });
+          cantidad.addEventListener('input', refrescar);
+          const quitar = el('button', { clase: 'btn peligro sm', type: 'button', texto: 'Quitar', onclick: () => { if (filas.children.length > 1) { f.remove(); refrescar(); } else aviso('La prenda necesita al menos una fila de stock.', 'error'); } });
+          const f = el('div', { clase: 'tallas__fila' }, nombre, cantidad, quitar);
+          return f;
+        };
+        const existentes = p && p.Variantes && p.Variantes.length ? p.Variantes : [{ talla: '', stock: 0 }];
+        existentes.forEach((v) => filas.append(fila(v.talla, v.stock)));
+        const agregar = el('button', { clase: 'btn sec sm', type: 'button', texto: 'Agregar talla', onclick: () => { filas.append(fila('', 0)); refrescar(); } });
+        const comunes = el('button', { clase: 'btn sec sm', type: 'button', texto: 'Usar S, M, L, XL', onclick: () => {
+          const actuales = new Map([...filas.querySelectorAll('.tallas__fila')].map((f) => [f.querySelector('.t-nombre').value.trim(), f.querySelector('.t-unidades').value]));
+          filas.replaceChildren(...['S', 'M', 'L', 'XL'].map((t) => fila(t, actuales.get(t) || 0)));
+          refrescar();
+        } });
+        refrescar();
+        const nodo = el('div', { clase: 'tallas__caja' }, filas, el('div', { clase: 'acciones' }, agregar, comunes), total,
+          el('small', { texto: 'Cada talla lleva sus propias unidades. Si la prenda no tiene tallas, deja una sola fila sin nombre.' }));
+        const mapa = () => {
+          const lista = [...filas.querySelectorAll('.tallas__fila')].map((f) => [f.querySelector('.t-nombre').value.trim(), f.querySelector('.t-unidades').value]);
+          const resultado = {};
+          for (const [talla, valor] of lista) {
+            if (lista.length > 1 && !talla) throw new Error('Escribe el nombre de cada talla (o deja una sola fila sin nombre).');
+            if (talla in resultado) throw new Error(`La talla "${talla}" está repetida.`);
+            if (talla.includes(',')) throw new Error('Las tallas no pueden llevar comas.');
+            const n = Number(valor);
+            if (valor === '' || !Number.isInteger(n) || n < 0) throw new Error(`Las unidades de la talla "${talla || 'única'}" deben ser un número entero, 0 o más.`);
+            resultado[talla] = n;
+          }
+          return resultado;
+        };
+        return { nodo, mapa };
+      }
+
+      function abrirFormulario(p) {
+        const nuevo = !p;
+        const f = {
+          nombre: el('input', { id: 'f_nombre', type: 'text', maxlength: 100, required: true, value: nuevo ? '' : p.nombre_producto }),
+          categoria: el('select', { id: 'f_categoria', required: true }, el('option', { value: '', texto: 'Elige una categoría' }),
+            categorias.map((c) => el('option', { value: c.categoria_id, texto: c.nombre_categoria }))),
+          color: el('input', { id: 'f_color', type: 'text', maxlength: 50, value: nuevo ? '' : p.color || '' }),
+          precio: el('input', { id: 'f_precio', type: 'number', min: 0, step: '0.01', required: true, value: nuevo ? '' : p.precio }),
+          estado: el('select', { id: 'f_estado' }, ['activo', 'agotado', 'inactivo'].map((e) => el('option', { value: e, texto: e.charAt(0).toUpperCase() + e.slice(1) }))),
+          espec: el('input', { id: 'f_espec', type: 'text', maxlength: 100, value: nuevo ? '' : p.especificaciones || '' }),
+          descripcion: el('textarea', { id: 'f_desc', rows: 3 }),
+          foto: el('input', { id: 'f_foto', type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif' }),
+        };
+        const tallas = editorTallas(nuevo ? null : p);
+        f.descripcion.value = nuevo ? '' : p.descripcion || '';
+        f.estado.value = nuevo ? 'activo' : p.estado || 'activo';
+        if (!nuevo) f.categoria.value = p.categoria_id;
+        const formulario = el('form', { id: 'formProducto', novalidate: true }, el('div', { clase: 'campos' },
+          campo('Nombre', f.nombre, true),
+          campo('Categoría', f.categoria),
+          campo('Estado', f.estado),
+          campo('Color', f.color),
+          campo('Precio (COP)', f.precio),
+          el('div', { clase: 'campo ancho' }, el('label', { texto: 'Stock por talla' }), tallas.nodo),
+          campo('Especificaciones', f.espec, true),
+          campo('Descripción', f.descripcion, true),
+          campo('Foto', f.foto, true, nuevo ? 'JPG, PNG, WEBP o GIF de hasta 3 MB.' : 'Déjala vacía para conservar la foto actual.')));
+        const guardar = el('button', { clase: 'btn', type: 'submit', form: 'formProducto', texto: nuevo ? 'Crear producto' : 'Guardar cambios' });
+        ventana(nuevo ? 'Nuevo producto' : 'Editar producto', formulario, (cerrar) => [
+          el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: cerrar }), guardar]);
+        formulario.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const nombre = f.nombre.value.trim();
+          if (!nombre) return aviso('Escribe el nombre del producto.', 'error');
+          if (!f.categoria.value) return aviso('Elige una categoría.', 'error');
+          if (f.precio.value === '' || Number(f.precio.value) < 0) return aviso('Escribe un precio válido.', 'error');
+          let mapa;
+          try { mapa = tallas.mapa(); } catch (error) { return aviso(error.message, 'error'); }
+          const archivo = f.foto.files[0];
+          if (archivo && archivo.size > 3 * 1024 * 1024) return aviso('La foto pesa más de 3 MB.', 'error');
+          const datos = new FormData();
+          datos.append('nombre_producto', nombre);
+          datos.append('descripcion', f.descripcion.value.trim());
+          datos.append('categoria_id', f.categoria.value);
+          datos.append('color', f.color.value.trim());
+          datos.append('precio', f.precio.value);
+          datos.append('stock_tallas', JSON.stringify(mapa));
+          datos.append('estado', f.estado.value);
+          datos.append('especificaciones', f.espec.value.trim());
+          if (archivo) datos.append('imagenes', archivo);
+          guardar.disabled = true;
+          try {
+            // Con FormData el navegador pone solo el Content-Type correcto.
+            const respuesta = await fetch(nuevo ? '/api/product' : `/api/product/${p.producto_id}`, { method: nuevo ? 'POST' : 'PUT', body: datos });
+            const cuerpo = await respuesta.json().catch(() => null);
+            if (!respuesta.ok) throw new Error((cuerpo && (cuerpo.error || cuerpo.message)) || 'No se pudo guardar el producto');
+            aviso(nuevo ? 'Producto creado.' : 'Cambios guardados.', 'ok');
+            e.target.closest('dialog').close();
+            await cargar();
+          } catch (error) {
+            aviso(error.message, 'error');
+            guardar.disabled = false;
+          }
+        });
+      }
+
+      function abrirStock(p) {
+        const tallas = editorTallas(p);
+        const formulario = el('form', { id: 'formStock', novalidate: true }, el('div', { clase: 'campos' },
+          el('div', { clase: 'campo ancho' }, el('label', { texto: `Unidades de "${p.nombre_producto}" por talla` }), tallas.nodo)));
+        const guardar = el('button', { clase: 'btn', type: 'submit', form: 'formStock', texto: 'Guardar stock' });
+        ventana('Ajustar stock', formulario, (cerrar) => [
+          el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: cerrar }), guardar]);
+        formulario.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          let mapa;
+          try { mapa = tallas.mapa(); } catch (error) { return aviso(error.message, 'error'); }
+          guardar.disabled = true;
+          try {
+            // El estado sigue al stock en el servidor: sin unidades queda agotada y al reponer vuelve a activa.
+            await pedir(`/api/product/${p.producto_id}`, { method: 'PUT', body: { stock_tallas: mapa } });
+            aviso('Stock actualizado.', 'ok');
+            e.target.closest('dialog').close();
+            await cargar();
+          } catch (error) {
+            aviso(error.message, 'error');
+            guardar.disabled = false;
+          }
+        });
+      }
+
+      async function eliminar(p) {
+        if (!(await confirmar(`¿Eliminar "${p.nombre_producto}"? Esta acción no se puede deshacer.`, 'Eliminar producto'))) return;
+        try {
+          await pedir(`/api/product/${p.producto_id}`, { method: 'DELETE' });
+          aviso('Producto eliminado.', 'ok');
+          await cargar();
+        } catch (error) {
+          aviso(error.message, 'error');
+        }
+      }
+
+      ['buscar', 'filtroCategoria', 'filtroEstado', 'filtroPoco'].forEach((id) => $(id).addEventListener('input', dibujar));
+      if (!Panel.tiene('productos.editar')) $('btnNuevo').hidden = true;
+      $('btnNuevo').addEventListener('click', () => abrirFormulario(null));
+
+      (async function iniciar() {
+        try {
+          categorias = await pedir('/api/category');
+          $('filtroCategoria').append(...categorias.map((c) => el('option', { value: c.categoria_id, texto: c.nombre_categoria })));
+        } catch (error) {
+          aviso('No se pudieron cargar las categorías.', 'error');
+        }
+        cargar();
+      })();
+    })();
+  </script>
+</body>
+</html>

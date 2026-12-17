@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" role="img" aria-label="blusa #efe3cf">
+<defs><linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdeef3"/><stop offset="1" stop-color="#f7d3e0"/></linearGradient>
+<linearGradient id="tela" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#efe3cf"/><stop offset="1" stop-color="#d2c8b6"/></linearGradient></defs>
+<rect width="400" height="520" fill="url(#fondo)"/>
+<ellipse cx="200" cy="486" rx="120" ry="12" fill="#c46b8b" opacity="0.18"/>
+<path d="M200 70 L200 92 M200 92 L120 125 Q200 112 280 125 Z" fill="none" stroke="#b08a3e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="200" cy="64" r="8" fill="none" stroke="#b08a3e" stroke-width="5"/>
+<g fill="url(#tela)" stroke="#aca395" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><path d="M150 125 L200 150 L250 125 L335 175 L310 235 L262 215 L262 395 L138 395 L138 215 L90 235 L65 175 Z"/><path d="M175 127 Q200 175 225 127" fill="none"/></g>
+</svg>

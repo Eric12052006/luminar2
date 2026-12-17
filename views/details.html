@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css'>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+    <link rel="stylesheet" href="/assets/css/details.css">
+    <title>Detalles del Producto - LUMINAR</title>
+    <style>
+        /* Piezas comunes de la tienda (copia de la sección t-* de style.css, esta pantalla no la carga) */
+        .t-avisos { position: fixed; right: 1.25rem; bottom: 1.25rem; display: grid; gap: .5rem; z-index: 4000; max-width: min(380px, 92vw); }
+        .t-aviso { display: flex; align-items: center; gap: .6rem; background: #2B1B24; color: #fff; padding: .75rem 1rem; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: .92rem; animation: t-entra .2s ease-out; }
+        .t-aviso.sale { opacity: 0; transform: translateY(8px); transition: .25s; }
+        .t-aviso a { color: #FFB3D1; font-weight: 600; margin-left: auto; white-space: nowrap; text-decoration: underline; }
+        .t-aviso__icono { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #1B7A43; font-weight: 700; flex: none; }
+        .t-aviso.error .t-aviso__icono { background: #C0392B; }
+        @keyframes t-entra { from { opacity: 0; transform: translateY(10px); } }
+        .t-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+        .t-chip { min-width: 2.8rem; padding: .45rem 1rem; border: 1px solid #E3CFD8; border-radius: 99px; background: #fff; color: #2B1B24; font: 500 .9rem inherit; font-family: inherit; cursor: pointer; transition: .15s; }
+        .t-chip:hover { border-color: #D6266F; color: #D6266F; }
+        .t-chip.activo { background: #D6266F; border-color: #D6266F; color: #fff; }
+        .t-chip:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .t-chip.agotada, .t-chip:disabled { color: #9A8892; background: #F6EEF2; border-style: dashed; text-decoration: line-through; cursor: not-allowed; }
+        .t-chip.agotada:hover { border-color: #E3CFD8; color: #9A8892; }
+        .t-chips__vacio { color: #7A6571; font-size: .88rem; }
+        .t-cantidad { display: inline-flex; align-items: center; border: 1px solid #E3CFD8; border-radius: 99px; background: #fff; overflow: hidden; }
+        .t-cantidad button { width: 2.6rem; height: 2.6rem; border: 0; background: none; font-size: 1.1rem; cursor: pointer; color: #2B1B24; }
+        .t-cantidad button:hover { background: #FDEEF4; color: #D6266F; }
+        .t-cantidad button:focus-visible, .t-cantidad input:focus-visible { outline: 2px solid #D6266F; outline-offset: -2px; }
+        .t-cantidad input { width: 3rem; height: 2.6rem; border: 0; text-align: center; font: inherit; background: none; -moz-appearance: textfield; }
+        .t-cantidad input::-webkit-outer-spin-button, .t-cantidad input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .t-estrellas { color: #E3CFD8; letter-spacing: 2px; font-size: 1.05rem; white-space: nowrap; }
+        .t-estrellas .on { color: #E8A317; }
+        .t-icono-btn { display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 1px solid #E3CFD8; background: #fff; color: #2B1B24; cursor: pointer; transition: .15s; flex: none; padding: 0; }
+        .t-icono-btn:hover { border-color: #D6266F; color: #D6266F; background: #FDEEF4; }
+        .t-icono-btn.activo { background: #D6266F; border-color: #D6266F; color: #fff; }
+        .t-icono-btn svg { width: 20px; height: 20px; fill: currentColor; }
+        .t-icono-btn:disabled { opacity: .5; cursor: not-allowed; }
+        .t-icono-btn:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+
+        /* Detalle de la prenda */
+        #detalle [hidden] { display: none !important; }
+        .dx-estado { background: #FDEEF4; color: #A81A55; border-radius: 10px; padding: 1rem 1.25rem; margin: 1rem 0; }
+        .dx-estado a { color: #D6266F; font-weight: 600; }
+        .dx-titulo { font-size: 1.9rem; line-height: 1.2; color: #2B1B24; margin: 0 0 .35rem; }
+        .dx-categoria { color: #7A6571; margin: 0 0 .75rem; font-size: .95rem; }
+        .dx-rating { display: inline-flex; align-items: center; gap: .6rem; background: none; border: 0; padding: .25rem .4rem; margin: 0 0 .75rem -.4rem; border-radius: 8px; cursor: pointer; font: inherit; color: #7A6571; }
+        .dx-rating:hover .dx-rating__texto { color: #D6266F; text-decoration: underline; }
+        .dx-rating:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .dx-rating__texto { font-size: .92rem; }
+        .dx-precio { display: flex; align-items: baseline; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
+        .dx-precio__actual { font-size: 1.7rem; font-weight: 600; color: #D6266F; }
+        .dx-precio__antes { color: #7A6571; text-decoration: line-through; }
+        .dx-precio__dto { background: #FDEEF4; color: #A81A55; font-weight: 600; font-size: .8rem; padding: .15rem .55rem; border-radius: 99px; }
+        .dx-precio__dto:empty, .dx-precio__antes:empty { display: none; }
+        .dx-resumen { color: #4a3a43; line-height: 1.6; margin: 0 0 .5rem; }
+        .dx-opciones { display: flex; flex-direction: column; gap: 1.4rem; margin-top: 1rem; padding-top: 1.4rem; border-top: 1px solid #F0DBE4; }
+        .dx-campo { display: grid; gap: .6rem; }
+        .dx-etiqueta { font-weight: 600; color: #2B1B24; font-size: .95rem; }
+        .dx-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+        .dx-btn-comprar { flex: 1 1 200px; display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 46px; padding: 0 1.4rem; border: 0; border-radius: 99px; background: #D6266F; color: #fff; font: 600 1rem inherit; font-family: inherit; cursor: pointer; transition: background .15s; }
+        .dx-btn-comprar:hover:not(:disabled) { background: #A81A55; }
+        .dx-btn-comprar:disabled { background: #cdbcc5; cursor: not-allowed; }
+        .dx-btn-comprar:focus-visible { outline: 2px solid #A81A55; outline-offset: 2px; }
+        .dx-nota { margin: 0; color: #7A6571; font-size: .88rem; }
+        .dx-stock { display: flex; align-items: center; gap: .5rem; color: #1B7A43; font-weight: 500; }
+        .dx-stock.agotado { color: #C0392B; }
+
+        /* Pestañas */
+        .dx-tabs { margin-top: 3.5rem; }
+        .dx-tabs__lista { display: flex; gap: 1.75rem; border-bottom: 1px solid #F0DBE4; margin-bottom: 1.75rem; overflow-x: auto; }
+        .dx-tab { position: relative; padding: .9rem 0; background: none; border: 0; color: #7A6571; font: 500 1rem inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+        .dx-tab:hover { color: #D6266F; }
+        .dx-tab.activo { color: #D6266F; font-weight: 600; }
+        .dx-tab.activo::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: #D6266F; }
+        .dx-tab:focus-visible, .dx-panel:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; border-radius: 4px; }
+        .dx-panel { color: #2B1B24; line-height: 1.7; max-width: 880px; }
+        .dx-panel[hidden] { display: none; }
+        .dx-especs { width: 100%; border-collapse: collapse; }
+        .dx-especs th, .dx-especs td { text-align: left; padding: .8rem .5rem; border-bottom: 1px solid #F0DBE4; vertical-align: top; }
+        .dx-especs th { width: 11rem; color: #7A6571; font-weight: 500; }
+
+        /* Reseñas */
+        .dx-res-resumen { display: flex; align-items: center; gap: 1.25rem; padding: 1.25rem 1.5rem; background: #FDEEF4; border-radius: 14px; margin-bottom: 1.75rem; }
+        .dx-res-resumen__num { font-size: 2.8rem; font-weight: 700; color: #A81A55; line-height: 1; }
+        .dx-res-resumen .t-estrellas { font-size: 1.3rem; }
+        .dx-res-resumen__texto { color: #7A6571; font-size: .92rem; }
+        .dx-res-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+        .dx-res { padding: 1.1rem 1.25rem; border: 1px solid #F0DBE4; border-radius: 12px; background: #fff; }
+        .dx-res.propia { border-color: #D6266F; }
+        .dx-res__cab { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin-bottom: .4rem; }
+        .dx-res__autor { font-weight: 600; }
+        .dx-res__fecha { color: #7A6571; font-size: .85rem; }
+        .dx-res__etiqueta { background: #D6266F; color: #fff; font-size: .72rem; padding: .1rem .5rem; border-radius: 99px; }
+        .dx-res__texto { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+        .dx-res__sin { color: #7A6571; font-style: italic; }
+        .dx-res__borrar { margin-top: .6rem; background: none; border: 0; padding: .2rem 0; color: #C0392B; text-decoration: underline; cursor: pointer; font: inherit; font-size: .88rem; }
+        .dx-res__borrar:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .dx-vacio { color: #7A6571; padding: 1rem 0; }
+        .dx-form { border: 1px solid #F0DBE4; border-radius: 14px; padding: 1.4rem; margin-bottom: 1.75rem; display: grid; gap: 1rem; background: #fff; }
+        .dx-form h3 { margin: 0; font-size: 1.1rem; color: #2B1B24; }
+        .dx-aviso-form { margin: 0; padding: .8rem 1rem; background: #FDEEF4; color: #A81A55; border-radius: 10px; font-size: .92rem; }
+        .dx-aviso-form a { color: #D6266F; font-weight: 600; }
+        .dx-estrellas-sel { display: inline-flex; gap: .15rem; }
+        .dx-estrella { background: none; border: 0; padding: .1rem .2rem; font-size: 1.9rem; line-height: 1; color: #E3CFD8; cursor: pointer; border-radius: 6px; }
+        .dx-estrella.on { color: #E8A317; }
+        .dx-estrella:hover { transform: scale(1.1); }
+        .dx-estrella:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .dx-form textarea { width: 100%; min-height: 110px; resize: vertical; padding: .8rem 1rem; border: 1px solid #E3CFD8; border-radius: 10px; font: inherit; color: #2B1B24; box-sizing: border-box; }
+        .dx-form textarea:focus-visible { outline: 2px solid #D6266F; outline-offset: 1px; border-color: #D6266F; }
+        .dx-form__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+        .dx-contador { color: #7A6571; font-size: .85rem; }
+        .dx-error { margin: 0; color: #C0392B; font-size: .9rem; }
+        .dx-btn-pub { min-height: 44px; padding: 0 1.5rem; border: 0; border-radius: 99px; background: #D6266F; color: #fff; font: 600 .95rem inherit; font-family: inherit; cursor: pointer; }
+        .dx-btn-pub:hover:not(:disabled) { background: #A81A55; }
+        .dx-btn-pub:disabled { background: #cdbcc5; cursor: not-allowed; }
+        .dx-btn-pub:focus-visible { outline: 2px solid #A81A55; outline-offset: 2px; }
+
+        /* Relacionados */
+        .dx-relacionados { margin-top: 4rem; }
+        .dx-relacionados h2 { margin: 0 0 1.5rem; color: #2B1B24; }
+        .dx-relacionados__rejilla { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; }
+        .dx-rel { display: block; text-decoration: none; color: #2B1B24; border: 1px solid #F0DBE4; border-radius: 14px; overflow: hidden; background: #fff; transition: box-shadow .15s, transform .15s; }
+        .dx-rel:hover { box-shadow: 0 8px 22px rgba(214, 38, 111, .14); transform: translateY(-2px); }
+        .dx-rel:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .dx-rel img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; background: #FDEEF4; }
+        .dx-rel__cuerpo { padding: .85rem 1rem 1rem; display: grid; gap: .25rem; }
+        .dx-rel__nombre { font-weight: 500; }
+        .dx-rel__precio { color: #D6266F; font-weight: 600; }
+        @media (max-width: 992px) { .dx-relacionados__rejilla { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 520px) {
+            .dx-titulo { font-size: 1.55rem; }
+            .dx-relacionados__rejilla { gap: 1rem; }
+            .dx-tabs__lista { gap: 1.1rem; }
+            .dx-res-resumen { flex-direction: column; align-items: flex-start; gap: .6rem; }
+        }
+        @media (prefers-reduced-motion: reduce) { .t-aviso, .dx-rel, .dx-estrella { animation: none; transition: none; } }
+
+        /* Márgenes de la página y pie de página (esta hoja de estilos no traía los del pie) */
+        .product-details { padding: 2rem .75rem; }
+        .footer { background: #FDF6F9; border-top: 1px solid #F0DBE4; margin-top: 3rem; padding: 2rem 0 1rem; }
+        .footer__content { gap: 2rem; }
+        .footer__title { font-size: 1.05rem; margin-bottom: .6rem; color: #2B1B24; }
+        .footer__list, .footer__social-list { list-style: none; padding: 0; margin: 0; }
+        .footer__list li, .footer__social-list li { margin-bottom: .4rem; }
+        .footer__list a, .footer__social-list a { color: #5b4651; text-decoration: none; }
+        .footer__list a:hover, .footer__social-list a:hover { color: #D6266F; text-decoration: underline; }
+        .footer__contact p { margin: 0 0 .4rem; color: #5b4651; }
+        .footer__bottom { text-align: center; margin-top: 1.5rem; font-size: .85rem; color: #7A6571; }
+    </style>
+    <link rel="stylesheet" href="/css/cabecera.css">
+</head>
+<body>
+    <!-- HEADER -->
+    <header class="header">
+        <div class="header__top">
+            <div class="header__container container">
+                <div class="header__contact">
+                    <span>luminaropa@gmail.com</span>
+                    <span>+57 3134717406</span>
+                </div>
+
+                <p class="header__alert-news">LUMINAR</p>
+
+                <a href="/" class="header__top-action">
+                    Iniciar sesión / Registrarse
+                </a>
+            </div>
+        </div>
+
+        <nav class="nav container">
+            <a href="/index" class="nav__logo">
+                <img src="assets/img/Logo-Luminar.svg" alt="Logo Luminar" class="nav__logo-img">
+            </a>
+
+            <div class="nav__menu" id="nav__menu">
+                <ul class="nav__list">
+                    <li class="nav__item">
+                        <a href="/index" class="nav__link active-link">INICIO</a>
+                    </li>
+                    <li class="nav__item">
+                        <a href="/shopPortal" class="nav__link">Tienda</a>
+                    </li>
+                </ul>
+
+                <div class="header_search">
+                    <input type="text" placeholder="Buscar productos..." class="form__input">
+                    <button class="search__btn">
+                        <i class="fi fi-rr-search"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="header__user-actions">
+                <a href="/" class="header__action-btn">
+                    <img src="assets/img/icon-heart.svg" alt="Lista de Deseos">
+                    <span class="count">3</span>
+                </a>
+
+                <a href="/" class="header__action-btn">
+                    <img src="assets/img/icon-cart.svg" alt="Carrito">
+                    <span class="count">3</span>
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <!--== PRODUCT DETAILS ==-->
+    <section class="product-details container section--lg" id="detalle">
+        <nav class="breadcrumb" aria-label="Ruta de navegación">
+            <a href="/index">Inicio</a> /
+            <a href="/shopPortal">Tienda</a> /
+            <span id="migajaCategoria">Categoría</span> /
+            <span id="migajaNombre" aria-current="page">Prenda</span>
+        </nav>
+
+        <p class="dx-estado" id="estadoPagina" role="status" hidden></p>
+
+        <div class="product-info grid" id="contenidoProducto">
+            <!-- Galería de imágenes -->
+            <div class="product-gallery">
+                <div class="main-image">
+                    <img id="mainImage" src="/assets/img/producto-vacio.svg" alt="Foto de la prenda" />
+                    <div class="zoom-lens"></div>
+                </div>
+                <div class="thumbnail-images" id="thumbnailContainer"></div>
+            </div>
+
+            <!-- Información del producto -->
+            <div class="product-info-content">
+                <div class="product-header">
+                    <h1 id="tituloProducto" class="dx-titulo">Cargando prenda…</h1>
+                    <p id="categoriaProducto" class="dx-categoria"></p>
+
+                    <button type="button" class="dx-rating" id="enlaceResenas" aria-label="Ver reseñas de esta prenda">
+                        <span id="ratingEstrellas"></span>
+                        <span class="dx-rating__texto" id="ratingTexto">Sin reseñas todavía</span>
+                    </button>
+
+                    <div class="dx-precio">
+                        <span class="dx-precio__actual" id="precioActual"></span>
+                        <span class="dx-precio__antes" id="precioAntes"></span>
+                        <span class="dx-precio__dto" id="precioDescuento"></span>
+                    </div>
+                    <p class="dx-resumen" id="resumenProducto"></p>
+                </div>
+
+                <div class="dx-opciones">
+                    <div class="dx-campo">
+                        <span class="dx-etiqueta" id="etiquetaTalla">Talla</span>
+                        <div id="sizeButtons"></div>
+                    </div>
+                    <div class="dx-campo">
+                        <span class="dx-etiqueta" id="etiquetaColor">Color</span>
+                        <div id="colorButtons"></div>
+                    </div>
+
+                    <div class="dx-campo">
+                        <span class="dx-etiqueta" id="etiquetaCantidad">Cantidad</span>
+                        <div class="dx-acciones">
+                            <div id="cantidadSelector"></div>
+                            <button type="button" class="dx-btn-comprar" id="addToCart">
+                                <i class="fi fi-rr-shopping-cart" aria-hidden="true"></i>
+                                <span id="textoComprar">Agregar al carrito</span>
+                            </button>
+                            <button type="button" class="t-icono-btn" id="addToWishlist" aria-pressed="false" aria-label="Guardar en mi lista de deseos" title="Guardar en mi lista de deseos">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.3 3 4.5 6.7 4.5c2 0 3.6 1 5.3 3 1.7-2 3.3-3 5.3-3 3.700 0 5.800 3.800 4.300 7.300C19.500 16.400 12 21 12 21z"/></svg>
+                            </button>
+                        </div>
+                        <p class="dx-nota" id="notaCompra" hidden></p>
+                    </div>
+
+                    <div class="stock-info dx-stock">
+                        <i class="fi fi-rr-box-check" aria-hidden="true"></i>
+                        <span class="stock-status"></span>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Pestañas -->
+        <div class="product-tabs dx-tabs" id="zonaPestanas">
+            <div class="dx-tabs__lista" role="tablist" aria-label="Información de la prenda">
+                <button type="button" class="dx-tab activo" role="tab" id="tab-description" aria-controls="description" aria-selected="true" data-tab="description">Descripción</button>
+                <button type="button" class="dx-tab" role="tab" id="tab-specifications" aria-controls="specifications" aria-selected="false" tabindex="-1" data-tab="specifications">Especificaciones</button>
+                <button type="button" class="dx-tab" role="tab" id="tab-reviews" aria-controls="reviews" aria-selected="false" tabindex="-1" data-tab="reviews">Reseñas</button>
+            </div>
+            <div class="dx-panel" role="tabpanel" id="description" aria-labelledby="tab-description" tabindex="0"></div>
+            <div class="dx-panel" role="tabpanel" id="specifications" aria-labelledby="tab-specifications" tabindex="0" hidden></div>
+            <div class="dx-panel" role="tabpanel" id="reviews" aria-labelledby="tab-reviews" tabindex="0" hidden></div>
+        </div>
+
+        <!-- Productos relacionados -->
+        <div class="dx-relacionados" id="seccionRelacionados" hidden>
+            <h2>Productos relacionados</h2>
+            <div class="dx-relacionados__rejilla" id="relatedProducts"></div>
+        </div>
+    </section>
+
+
+    <!-- Footer permanece igual -->
+
+    <!-- Scripts -->
+    <script src="/js/tienda-ui.js"></script>
+    <script>
+    (function () {
+        'use strict';
+        const MODO = 'publico'; // 'cliente' (con sesión) o 'publico' (visitante)
+        const { el, aviso, chips, cantidad, estrellas, pedir, contadores, pesos } = window.Tienda;
+
+        const params = new URLSearchParams(window.location.search);
+        const ultimoTramo = window.location.pathname.split('/').pop();
+        const productId = MODO === 'publico'
+            ? (params.get('id') || (/^\d+$/.test(ultimoTramo) ? ultimoTramo : ''))
+            : ultimoTramo;
+        const rolId = Number(localStorage.getItem('rol_id'));
+        const esPersonal = MODO === 'cliente' && (rolId === 2 || rolId === 3);
+        const clienteId = MODO === 'cliente' && !esPersonal ? localStorage.getItem('cliente_id') : null;
+        const esCliente = Boolean(clienteId);
+        const rutaDetalle = (id) => (MODO === 'publico' ? `/details?id=${id}` : `/detailsCliente/${id}`);
+
+        const $ = (id) => document.getElementById(id);
+        let producto = null;
+        let selTalla = null, selColor = null, selCantidad = null;
+        let itemDeseo = null; // wishlist_id si la prenda ya está guardada
+        let permiso = { puede: false, motivo: '', propia: null };
+        let datosResenas = { promedio: 0, total: 0, resenas: [] };
+
+        const lista = (texto) => String(texto || '').split(',').map((x) => x.trim()).filter(Boolean);
+        const imagenes = (crudas) => {
+            let rutas = [];
+            const valor = String(crudas || '').trim();
+            if (valor.startsWith('[')) { try { rutas = JSON.parse(valor); } catch (_) { rutas = []; } }
+            else if (valor) rutas = [valor];
+            rutas = rutas.filter((r) => typeof r === 'string' && r);
+            return rutas.length ? rutas : ['/assets/img/producto-vacio.svg'];
+        };
+        const fechaLarga = (f) => {
+            const d = new Date(f);
+            return isNaN(d) ? '' : d.toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' });
+        };
+        const limpiar = (nodo) => { while (nodo.firstChild) nodo.removeChild(nodo.firstChild); };
+        const mostrarError = (e) => aviso(e && e.message ? e.message : 'No se pudo completar la acción', 'error');
+
+        function mostrarEstado(texto, enlace) {
+            const caja = $('estadoPagina');
+            limpiar(caja);
+            caja.append(texto + ' ');
+            if (enlace) caja.append(el('a', { href: enlace.url, texto: enlace.texto }));
+            caja.hidden = false;
+            $('contenidoProducto').hidden = true;
+            $('zonaPestanas').hidden = true;
+        }
+
+        // ---------- Producto ----------
+        async function cargarProducto() {
+            if (!productId) {
+                mostrarEstado('Elige una prenda en la tienda para ver sus detalles.', { url: MODO === 'publico' ? '/shopPortal' : '/shopCliente', texto: 'Ir a la tienda' });
+                return false;
+            }
+            try {
+                producto = await pedir(`/api/product/${encodeURIComponent(productId)}`);
+            } catch (e) {
+                mostrarEstado('No encontramos esta prenda.', { url: MODO === 'publico' ? '/shopPortal' : '/shopCliente', texto: 'Volver a la tienda' });
+                return false;
+            }
+            pintarProducto();
+            return true;
+        }
+
+        // Unidades que quedan de la talla elegida (o de la prenda, si no tiene tallas).
+        function stockElegido() {
+            return producto ? window.Tienda.stockDeTalla(producto, selTalla ? selTalla.valor() : '') : 0;
+        }
+        // Texto de disponibilidad, tope de la cantidad y botón de compra según la talla elegida.
+        function pintarCompra() {
+            const stock = stockElegido();
+            const agotado = stock <= 0;
+            const conTallas = (producto.Variantes || []).some((v) => v.talla);
+            const talla = selTalla ? selTalla.valor() : '';
+            document.querySelector('.stock-status').textContent = agotado
+                ? (conTallas && Number(producto.cantidad_stock) > 0 ? 'Talla agotada' : 'Agotado')
+                : `En stock · ${stock} disponibles${conTallas && talla ? ` en talla ${talla}` : ''}`;
+            document.querySelector('.dx-stock').classList.toggle('agotado', agotado);
+            selCantidad.maximo(Math.max(stock, 1));
+            selCantidad.nodo.querySelectorAll('button, input').forEach((c) => { c.disabled = agotado || esPersonal; });
+            $('addToCart').disabled = agotado || esPersonal;
+            $('textoComprar').textContent = agotado ? 'Agotado' : 'Agregar al carrito';
+        }
+
+        function pintarProducto() {
+            const p = producto;
+            const categoria = (p.Categoria && p.Categoria.nombre_categoria) || 'Sin categoría';
+            document.title = `${p.nombre_producto} - LUMINAR`;
+            $('tituloProducto').textContent = p.nombre_producto;
+            $('migajaNombre').textContent = p.nombre_producto;
+            $('migajaCategoria').textContent = categoria;
+            $('categoriaProducto').textContent = categoria;
+            $('precioActual').textContent = pesos(p.precio);
+            $('precioAntes').textContent = p.precio_original ? pesos(p.precio_original) : '';
+            $('precioDescuento').textContent = p.descuento ? `-${p.descuento}%` : '';
+            const desc = String(p.descripcion || '').trim();
+            $('resumenProducto').textContent = desc.length > 180 ? desc.slice(0, 177).trimEnd() + '…' : desc;
+
+            // Galería
+            const fotos = imagenes(p.imagenes);
+            const principal = $('mainImage');
+            principal.src = fotos[0];
+            principal.alt = p.nombre_producto;
+            const miniaturas = $('thumbnailContainer');
+            limpiar(miniaturas);
+            if (fotos.length > 1) {
+                fotos.forEach((ruta, i) => miniaturas.append(el('img', {
+                    src: ruta, alt: `${p.nombre_producto}, foto ${i + 1}`, clase: 'thumbnail', tabindex: 0,
+                    onclick: () => { principal.src = ruta; },
+                    onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); principal.src = ruta; } },
+                })));
+            }
+
+            // Talla y color como chips (una sola opción también se muestra activa)
+            const tallas = window.Tienda.opcionesTalla(p), colores = lista(p.color);
+            selTalla = chips(tallas, null, () => pintarCompra(), 'Talla');
+            selColor = chips(colores, colores[0], null, 'Color');
+            limpiar($('sizeButtons')); $('sizeButtons').append(selTalla.nodo);
+            limpiar($('colorButtons')); $('colorButtons').append(selColor.nodo);
+
+            // Stock, cantidad y botón
+            const stock = Number(p.cantidad_stock) || 0;
+            const agotado = stock <= 0;
+            selCantidad = cantidad(1, 1);
+            limpiar($('cantidadSelector')); $('cantidadSelector').append(selCantidad.nodo);
+            const comprar = $('addToCart');
+            pintarCompra();
+            const nota = $('notaCompra');
+            if (esPersonal) {
+                comprar.disabled = true; $('addToWishlist').disabled = true;
+                selCantidad.nodo.querySelectorAll('button, input').forEach((c) => { c.disabled = true; });
+                nota.textContent = 'Estás en la vista de cliente: las ventas se registran desde Nueva venta en el panel.';
+                nota.hidden = false;
+            } else if (!esCliente) {
+                nota.textContent = 'Inicia sesión para añadir prendas al carrito y a tu lista de deseos.';
+                nota.hidden = false;
+            }
+
+            // Pestañas Descripción y Especificaciones
+            const d = $('description'); limpiar(d);
+            d.append(el('p', { texto: desc || 'Esta prenda aún no tiene descripción.' }));
+            const filas = [
+                ['Categoría', categoria],
+                ['Tallas', tallas.join(', ') || 'Única'],
+                ['Colores', colores.join(', ') || 'Único'],
+                ['Disponibles', agotado ? 'Agotado' : `${stock} unidades`],
+                ['Detalles', p.especificaciones || 'Sin más detalles'],
+            ];
+            const e = $('specifications'); limpiar(e);
+            e.append(el('table', { clase: 'dx-especs' }, el('tbody', null,
+                filas.map(([k, v]) => el('tr', null, el('th', { scope: 'row', texto: k }), el('td', { texto: String(v) }))))));
+        }
+
+        // ---------- Carrito y deseos ----------
+        function pedirSesion() {
+            aviso('Inicia sesión para añadir prendas al carrito o a tu lista de deseos', 'info', { url: '/', texto: 'Iniciar sesión' });
+        }
+
+        async function agregarAlCarrito() {
+            if (!esCliente) { if (!esPersonal) pedirSesion(); return; }
+            const boton = $('addToCart');
+            boton.disabled = true;
+            try {
+                await pedir('/api/cart/cart', { method: 'POST', body: {
+                    cliente_id: clienteId, producto_id: Number(productId), cantidad: selCantidad.valor(),
+                    talla: selTalla.valor() || null, color: selColor.valor() || null, fecha_agregado: new Date().toISOString(),
+                } });
+                aviso(`${producto.nombre_producto} se añadió al carrito`, 'ok', { url: '/cartCliente', texto: 'Ver carrito' });
+                contadores();
+            } catch (e) { mostrarError(e); }
+            finally { if (stockElegido() > 0) boton.disabled = false; }
+        }
+
+        function pintarCorazon() {
+            const b = $('addToWishlist');
+            const guardado = Boolean(itemDeseo);
+            b.classList.toggle('activo', guardado);
+            b.setAttribute('aria-pressed', guardado ? 'true' : 'false');
+            const texto = guardado ? 'Quitar de mi lista de deseos' : 'Guardar en mi lista de deseos';
+            b.setAttribute('aria-label', texto);
+            b.title = texto;
+        }
+
+        async function cargarDeseo() {
+            if (!esCliente) return;
+            try {
+                const items = await pedir(`/api/wishlist/cliente/${clienteId}`);
+                const hallado = (Array.isArray(items) ? items : []).find((i) => String(i.producto_id) === String(productId));
+                itemDeseo = hallado ? hallado.wishlist_id : null;
+            } catch (_) { itemDeseo = null; }
+            pintarCorazon();
+        }
+
+        async function alternarDeseo() {
+            if (!esCliente) { if (!esPersonal) pedirSesion(); return; }
+            const b = $('addToWishlist');
+            b.disabled = true;
+            try {
+                if (itemDeseo) {
+                    await pedir(`/api/wishlist/${itemDeseo}`, { method: 'DELETE' });
+                    itemDeseo = null;
+                    aviso('Se quitó de tu lista de deseos', 'ok', { url: '/whishlistCliente', texto: 'Ver lista' });
+                } else {
+                    try {
+                        const nuevo = await pedir('/api/wishlist/List', { method: 'POST', body: { cliente_id: clienteId, producto_id: Number(productId), fecha_agregado: new Date().toISOString() } });
+                        itemDeseo = nuevo && nuevo.wishlist_id;
+                        aviso('Se guardó en tu lista de deseos', 'ok', { url: '/whishlistCliente', texto: 'Ver lista' });
+                    } catch (e) {
+                        if (!/ya está/i.test(e.message)) throw e;
+                        await cargarDeseo(); // ya estaba guardada: solo se sincroniza el corazón
+                        aviso('Esta prenda ya está en tu lista de deseos', 'info', { url: '/whishlistCliente', texto: 'Ver lista' });
+                    }
+                }
+                pintarCorazon();
+                contadores();
+            } catch (e) { mostrarError(e); }
+            finally { b.disabled = false; }
+        }
+
+        // ---------- Pestañas ----------
+        function activarPestana(id, enfocar) {
+            document.querySelectorAll('.dx-tab').forEach((t) => {
+                const activa = t.dataset.tab === id;
+                t.classList.toggle('activo', activa);
+                t.setAttribute('aria-selected', activa ? 'true' : 'false');
+                t.tabIndex = activa ? 0 : -1;
+                if (activa && enfocar) t.focus();
+            });
+            document.querySelectorAll('.dx-panel').forEach((p) => { p.hidden = p.id !== id; });
+        }
+
+        function iniciarPestanas() {
+            const tabs = Array.from(document.querySelectorAll('.dx-tab'));
+            tabs.forEach((t, i) => {
+                t.addEventListener('click', () => activarPestana(t.dataset.tab, false));
+                t.addEventListener('keydown', (ev) => {
+                    let destino = null;
+                    if (ev.key === 'ArrowRight') destino = tabs[(i + 1) % tabs.length];
+                    else if (ev.key === 'ArrowLeft') destino = tabs[(i - 1 + tabs.length) % tabs.length];
+                    else if (ev.key === 'Home') destino = tabs[0];
+                    else if (ev.key === 'End') destino = tabs[tabs.length - 1];
+                    if (destino) { ev.preventDefault(); activarPestana(destino.dataset.tab, true); }
+                });
+            });
+            $('enlaceResenas').addEventListener('click', () => {
+                activarPestana('reviews', true);
+                $('zonaPestanas').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        }
+
+        // ---------- Reseñas ----------
+        function pintarCabeceraResenas() {
+            const { promedio, total } = datosResenas;
+            const caja = $('ratingEstrellas'); limpiar(caja);
+            caja.append(estrellas(promedio));
+            $('ratingTexto').textContent = total
+                ? `${promedio.toString().replace('.', ',')} · ${total} ${total === 1 ? 'reseña' : 'reseñas'}`
+                : 'Sin reseñas todavía';
+            $('enlaceResenas').setAttribute('aria-label', total ? `${promedio} de 5 estrellas, ${total} reseñas. Ver reseñas` : 'Sin reseñas todavía. Ver sección de reseñas');
+        }
+
+        function selectorEstrellas(inicial, alCambiar) {
+            let valor = inicial || 0;
+            const grupo = el('div', { clase: 'dx-estrellas-sel', role: 'radiogroup', 'aria-label': 'Tu calificación de 1 a 5 estrellas' });
+            const botones = [1, 2, 3, 4, 5].map((n) => el('button', {
+                type: 'button', clase: 'dx-estrella', role: 'radio', texto: '★',
+                'aria-label': `${n} ${n === 1 ? 'estrella' : 'estrellas'}`,
+                onclick: () => poner(n, true),
+                onkeydown: (ev) => {
+                    if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') { ev.preventDefault(); poner(Math.min(5, (valor || 0) + 1), true); }
+                    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') { ev.preventDefault(); poner(Math.max(1, (valor || 2) - 1), true); }
+                },
+            }));
+            function poner(n, enfocar) {
+                valor = n;
+                botones.forEach((b, i) => {
+                    b.classList.toggle('on', i < n);
+                    b.setAttribute('aria-checked', i + 1 === n ? 'true' : 'false');
+                    b.tabIndex = (n ? i + 1 === n : i === 0) ? 0 : -1;
+                });
+                if (enfocar) botones[n - 1].focus();
+                if (alCambiar) alCambiar(n);
+            }
+            grupo.append(...botones);
+            poner(valor, false);
+            return { nodo: grupo, valor: () => valor };
+        }
+
+        function formularioResena() {
+            const propia = permiso.propia;
+            const error = el('p', { clase: 'dx-error', role: 'alert', hidden: true });
+            const sel = selectorEstrellas(propia ? propia.calificacion : 0, () => { error.hidden = true; });
+            const area = el('textarea', { id: 'comentarioResena', maxlength: 600, rows: 4, placeholder: 'Cuéntanos cómo te quedó la prenda (opcional)' });
+            area.value = propia ? propia.comentario || '' : '';
+            const contador = el('span', { clase: 'dx-contador', 'aria-live': 'polite' });
+            const actualizar = () => { contador.textContent = `${area.value.length}/600`; };
+            area.addEventListener('input', actualizar); actualizar();
+            const boton = el('button', { type: 'submit', clase: 'dx-btn-pub', texto: propia ? 'Actualizar reseña' : 'Publicar reseña' });
+            const form = el('form', { clase: 'dx-form', novalidate: true },
+                el('h3', { texto: propia ? 'Actualiza tu reseña' : 'Cuéntanos tu opinión' }),
+                sel.nodo,
+                el('label', { for: 'comentarioResena', clase: 'dx-etiqueta', texto: 'Tu comentario' }),
+                area, error,
+                el('div', { clase: 'dx-form__pie' }, contador, boton));
+            form.addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                if (!sel.valor()) { error.textContent = 'Elige de 1 a 5 estrellas antes de publicar.'; error.hidden = false; return; }
+                boton.disabled = true;
+                try {
+                    await pedir('/api/review', { method: 'POST', body: { producto_id: Number(productId), calificacion: sel.valor(), comentario: area.value.trim() } });
+                    aviso(propia ? 'Tu reseña se actualizó' : 'Gracias, tu reseña se publicó', 'ok');
+                    await cargarResenas(true);
+                } catch (e) { mostrarError(e); boton.disabled = false; }
+            });
+            return form;
+        }
+
+        function tarjetaResena(r) {
+            const mia = esCliente && String(r.cliente_id) === String(clienteId);
+            const tarjeta = el('li', { clase: `dx-res${mia ? ' propia' : ''}` },
+                el('div', { clase: 'dx-res__cab' },
+                    el('span', { clase: 'dx-res__autor', texto: r.autor || 'Cliente' }),
+                    estrellas(r.calificacion),
+                    el('span', { clase: 'dx-res__fecha', texto: fechaLarga(r.fecha) }),
+                    mia ? el('span', { clase: 'dx-res__etiqueta', texto: 'Tu reseña' }) : null),
+                r.comentario
+                    ? el('p', { clase: 'dx-res__texto', texto: r.comentario })
+                    : el('p', { clase: 'dx-res__texto dx-res__sin', texto: 'Sin comentario.' }));
+            if (mia) {
+                tarjeta.append(el('button', {
+                    type: 'button', clase: 'dx-res__borrar', texto: 'Eliminar mi reseña',
+                    onclick: async (ev) => {
+                        if (!window.confirm('¿Eliminar tu reseña de esta prenda?')) return;
+                        ev.currentTarget.disabled = true;
+                        try {
+                            await pedir(`/api/review/${r.resena_id}`, { method: 'DELETE' });
+                            aviso('Tu reseña se eliminó', 'ok');
+                            await cargarResenas(true);
+                        } catch (e) { mostrarError(e); ev.currentTarget.disabled = false; }
+                    },
+                }));
+            }
+            return tarjeta;
+        }
+
+        function pintarPanelResenas() {
+            const panel = $('reviews'); limpiar(panel);
+            const { promedio, total, resenas } = datosResenas;
+
+            if (total) {
+                panel.append(el('div', { clase: 'dx-res-resumen' },
+                    el('span', { clase: 'dx-res-resumen__num', texto: promedio.toString().replace('.', ',') }),
+                    el('div', null, estrellas(promedio),
+                        el('div', { clase: 'dx-res-resumen__texto', texto: `${total} ${total === 1 ? 'reseña' : 'reseñas'} de clientes` }))));
+            }
+
+            if (esCliente) {
+                if (permiso.puede) panel.append(formularioResena());
+                else panel.append(el('p', { clase: 'dx-aviso-form', texto: permiso.motivo || 'Podrás opinar cuando compres esta prenda' }));
+            } else if (!esPersonal) {
+                panel.append(el('p', { clase: 'dx-aviso-form' }, 'Solo quienes ya recibieron la prenda pueden opinar. ',
+                    el('a', { href: '/', texto: 'Inicia sesión' }), ' para ver si puedes dejar tu reseña.'));
+            }
+
+            if (!total) {
+                panel.append(el('p', { clase: 'dx-vacio', texto: esCliente && permiso.puede
+                    ? 'Aún no hay reseñas. Sé la primera persona en opinar.'
+                    : 'Aún no hay reseñas de esta prenda.' }));
+            } else {
+                panel.append(el('ul', { clase: 'dx-res-lista' }, resenas.map(tarjetaResena)));
+            }
+        }
+
+        async function cargarResenas(conPermiso) {
+            try {
+                datosResenas = await pedir(`/api/review/producto/${encodeURIComponent(productId)}`);
+            } catch (_) { datosResenas = { promedio: 0, total: 0, resenas: [] }; }
+            if (esCliente && (conPermiso || !permiso.cargado)) {
+                try { permiso = Object.assign(await pedir(`/api/review/puede/${encodeURIComponent(productId)}`), { cargado: true }); }
+                catch (_) { permiso = { puede: false, motivo: 'No pudimos comprobar si puedes opinar', propia: null, cargado: true }; }
+            }
+            pintarCabeceraResenas();
+            pintarPanelResenas();
+        }
+
+        // ---------- Relacionados ----------
+        async function cargarRelacionados() {
+            if (!producto || !producto.categoria_id) return;
+            try {
+                const todos = await pedir(`/api/relatedProducts/${encodeURIComponent(producto.categoria_id)}`);
+                const otros = (Array.isArray(todos) ? todos : []).filter((x) => String(x.producto_id) !== String(productId)).slice(0, 4);
+                if (!otros.length) return;
+                const rejilla = $('relatedProducts'); limpiar(rejilla);
+                otros.forEach((x) => rejilla.append(el('a', { clase: 'dx-rel', href: rutaDetalle(x.producto_id) },
+                    el('img', { src: imagenes(x.imagenes)[0], alt: x.nombre_producto, loading: 'lazy' }),
+                    el('div', { clase: 'dx-rel__cuerpo' },
+                        el('span', { clase: 'dx-rel__nombre', texto: x.nombre_producto }),
+                        el('span', { clase: 'dx-rel__precio', texto: pesos(x.precio) })))));
+                $('seccionRelacionados').hidden = false;
+            } catch (_) { /* sin relacionadas: la sección queda oculta */ }
+        }
+
+        // ---------- Inicio ----------
+        document.addEventListener('DOMContentLoaded', async () => {
+            iniciarPestanas();
+            $('addToCart').addEventListener('click', agregarAlCarrito);
+            $('addToWishlist').addEventListener('click', alternarDeseo);
+            if (esCliente) contadores();
+            const hay = await cargarProducto();
+            if (!hay) return;
+            await Promise.all([cargarResenas(true), cargarDeseo(), cargarRelacionados()]);
+        });
+    })();
+    </script>
+    <script src="/js/cabecera.js"></script>
+</body>
+</html>

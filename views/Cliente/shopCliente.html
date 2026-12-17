@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <title>Shop - Luminar</title>
+    <style>
+        /* Estilo para los tabs de categorías */
+        .categories {
+            padding: 20px 0;
+            background-color: #f5f5f5;
+        }
+        .categories__tabs {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        .category__tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            background-color: #fff;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+        .category__tab:hover,
+        .category__tab.active {
+            background-color: #333;
+            color: #fff;
+            border-color: #333;
+        }
+        
+        /* ===== Piezas comunes (copia de las clases t-* de tienda-ui.js) ===== */
+        .t-avisos { position: fixed; right: 1.25rem; bottom: 1.25rem; display: grid; gap: .5rem; z-index: 4000; max-width: min(380px, 92vw); }
+        .t-aviso { display: flex; align-items: center; gap: .6rem; background: #2B1B24; color: #fff; padding: .75rem 1rem; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: .92rem; animation: t-entra .2s ease-out; }
+        .t-aviso.sale { opacity: 0; transform: translateY(8px); transition: .25s; }
+        .t-aviso a { color: #FFB3D1; font-weight: 600; margin-left: auto; white-space: nowrap; text-decoration: underline; }
+        .t-aviso__icono { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #1B7A43; font-weight: 700; flex: none; }
+        .t-aviso.error .t-aviso__icono { background: #C0392B; }
+        @keyframes t-entra { from { opacity: 0; transform: translateY(10px); } }
+        .t-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+        .t-chip { min-width: 2.6rem; padding: .35rem .8rem; border: 1px solid #E3CFD8; border-radius: 99px; background: #fff; color: #2B1B24; font: 500 .88rem inherit; font-family: inherit; cursor: pointer; transition: .15s; }
+        .t-chip:hover { border-color: #D6266F; color: #D6266F; }
+        .t-chip.activo { background: #D6266F; border-color: #D6266F; color: #fff; }
+        .t-chip:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .t-chip.agotada, .t-chip:disabled { color: #9A8892; background: #F6EEF2; border-style: dashed; text-decoration: line-through; cursor: not-allowed; }
+        .t-chip.agotada:hover { border-color: #E3CFD8; color: #9A8892; }
+        .t-chips__vacio { color: #7A6571; font-size: .88rem; }
+        .t-cantidad { display: inline-flex; align-items: center; border: 1px solid #E3CFD8; border-radius: 99px; background: #fff; overflow: hidden; }
+        .t-cantidad button { width: 2.2rem; height: 2.2rem; border: 0; background: none; font-size: 1.1rem; cursor: pointer; color: #2B1B24; }
+        .t-cantidad button:hover { background: #FDEEF4; color: #D6266F; }
+        .t-cantidad input { width: 2.8rem; height: 2.2rem; border: 0; text-align: center; font: inherit; background: none; -moz-appearance: textfield; }
+        .t-cantidad input::-webkit-outer-spin-button, .t-cantidad input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .t-estrellas { color: #E3CFD8; letter-spacing: 2px; font-size: 1.05rem; white-space: nowrap; }
+        .t-estrellas .on { color: #E8A317; }
+        .t-icono-btn { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; border: 1px solid #E3CFD8; background: #fff; color: #2B1B24; cursor: pointer; transition: .15s; padding: 0; }
+        .t-icono-btn:hover { border-color: #D6266F; color: #D6266F; background: #FDEEF4; }
+        .t-icono-btn.activo { background: #D6266F; border-color: #D6266F; color: #fff; }
+        .t-icono-btn svg { width: 20px; height: 20px; fill: currentColor; }
+        .t-icono-btn:disabled { opacity: .5; cursor: not-allowed; }
+        /* ===== Tarjetas de prenda ===== */
+        .products__container.lt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1.5rem; align-items: stretch; }
+        .lt-card { display: flex; flex-direction: column; background: #fff; border: 1px solid #F0DBE4; border-radius: 14px; overflow: hidden; transition: box-shadow .2s, transform .2s; }
+        .lt-card:hover { box-shadow: 0 8px 24px rgba(214,38,111,.12); transform: translateY(-2px); }
+        .lt-img { position: relative; display: block; aspect-ratio: 4 / 5; background: #FDEEF4; }
+        .lt-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .lt-badge { position: absolute; top: .7rem; left: .7rem; background: #2B1B24; color: #fff; font-size: .78rem; font-weight: 600; padding: .2rem .7rem; border-radius: 99px; }
+        .lt-cuerpo { display: flex; flex-direction: column; gap: .55rem; padding: 1rem 1.1rem 1.1rem; flex: 1; }
+        .lt-cat { font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: #7A6571; }
+        .lt-nombre { margin: 0; font-size: 1.05rem; line-height: 1.3; font-weight: 600; color: #2B1B24; }
+        .lt-nombre a { color: inherit; text-decoration: none; }
+        .lt-nombre a:hover { color: #D6266F; }
+        .lt-precio { font-size: 1.15rem; font-weight: 700; color: #D6266F; }
+        .lt-resena { min-height: 1.2rem; display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: #7A6571; }
+        .lt-resena .t-estrellas { font-size: .95rem; }
+        .lt-opciones { display: grid; gap: .5rem; }
+        .lt-etiqueta { display: block; font-size: .72rem; color: #7A6571; text-transform: uppercase; letter-spacing: .06em; margin-bottom: .2rem; }
+        .lt-card .t-chip { min-width: 2.2rem; padding: .22rem .65rem; font-size: .82rem; }
+        .lt-cant { margin-top: .2rem; }
+        .lt-acciones { display: flex; align-items: center; gap: .5rem; margin-top: auto; padding-top: .7rem; }
+        .lt-acciones .lt-espacio { flex: 1; }
+        .lt-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; height: 42px; border: 0; border-radius: 99px; background: #D6266F; color: #fff; font: 600 .92rem inherit; font-family: inherit; cursor: pointer; transition: background .15s; }
+        .lt-btn:hover { background: #A81A55; }
+        .lt-btn:disabled { background: #E3CFD8; cursor: not-allowed; }
+        .lt-btn svg { width: 20px; height: 20px; fill: currentColor; }
+        .lt-btn:focus-visible, .t-icono-btn:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .t-icono-btn.lt-deseo svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+        .t-icono-btn.lt-deseo.activo svg { fill: currentColor; }
+        .lt-vacio { grid-column: 1 / -1; text-align: center; padding: 3rem 1rem; color: #7A6571; }
+        .lt-vacio p { margin: 0 0 1rem; }
+        .lt-vacio a { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 1.6rem; border-radius: 99px; background: #D6266F; color: #fff; font-weight: 600; text-decoration: none; }
+        .lt-vacio a:hover { background: #A81A55; }
+        .lt-vacio a:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .lt-titulo-n { color: #7A6571; font-weight: 500; font-size: .6em; }
+    </style>
+    <link rel="stylesheet" href="/css/cabecera.css">
+</head>
+<body data-buscador="local">
+    <header class="header">
+        <div class="header__top">
+            <div class="header__container container">
+                <div class="header__contact">
+                    <span>luminaropa@gmail.com</span>
+                    <span>+57 3134717406</span>
+                </div>
+
+                <p class="header__alert-news">LUMINAR</p>
+
+                <a href="/" class="header__top-action" data-cerrar-sesion>
+                    Cierre de sesión
+                </a>
+            </div>
+        </div>
+
+        <nav class="nav container">
+            <a href="/indexCliente" class="nav__logo">
+                <img src="assets/img/Logo-Luminar.svg" alt="Logo Luminar" class="nav__logo-img">
+            </a>
+
+            <div class="nav__menu" id="nav__menu">
+                <ul class="nav__list">
+                    <li class="nav__item">
+                        <a href="/indexCliente" class="nav__link active-link">INICIO</a>
+                    </li>
+                    <li class="nav__item">
+                        <a href="/shopCliente" class="nav__link">Tienda</a>
+                    </li>
+                    <li class="nav__item">
+                        <a href="/editarperfilCliente" class="nav__link">Mi cuenta</a>
+                    </li>
+                    <li class="nav__item">
+                        <a href="/ordersCliente" class="nav__link">Pedidos</a>
+                    </li>
+                </ul>
+
+                <div class="header_search">
+                    <input type="text" placeholder="Buscar productos..." class="form__input">
+                    <button class="search__btn">
+                        <i class="fi fi-rr-search"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="header__user-actions">
+                <a href="/whishlistCliente" class="header__action-btn">
+                    <img src="assets/img/icon-heart.svg" alt="Lista de Deseos">
+                    <span class="count">0</span>
+                </a>
+
+                <a href="/cartCliente" class="header__action-btn">
+                    <img src="assets/img/icon-cart.svg" alt="Carrito">
+                    <span class="count">0</span>
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <!-- CATEGORÍAS (TABS) -->
+    <section class="categories section">
+        <div class="categories__container">
+            <ul class="categories__tabs">
+                <li class="category__tab active" data-category="all">Todos</li>
+            </ul>
+        </div>
+    </section>
+
+    <!-- MAIN SHOP SECTION -->
+    <main class="main">
+        <section class="shop section">
+            <div class="shop__container container">
+                <h2 class="section__title">Tienda</h2>
+                <div class="products__container grid">
+                    <!-- Los productos se renderizan dinámicamente aquí -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="footer"></footer>
+
+    <!-- MAIN JS -->
+    <script src="assets/js/main.js"></script>
+    <script src="/js/sesion.js"></script>
+    <script src="/js/vista-personal.js"></script>
+    <script src="/js/tienda-ui.js"></script>
+    <script>
+    // ===== Tarjeta de prenda (misma pieza en tienda, tienda pública y lista de deseos) =====
+    const T = window.Tienda;
+    const ICONO_CARRITO = '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M280-80q-33 0-56.5-23.5T200-160q0-33 23.5-56.5T280-240q33 0 56.5 23.5T360-160q0 33-23.5 56.5T280-80Zm400 0q-33 0-56.5-23.5T600-160q0-33 23.5-56.5T680-240q33 0 56.5 23.5T760-160q0 33-23.5 56.5T680-80ZM246-720l96 200h280l110-200H246Zm-38-80h590q23 0 35 20.5t1 41.5L692-482q-11 20-29.5 31T622-440H324l-44 80h480v80H280q-45 0-68-39.5t-2-78.5l54-98-144-304H40v-80h130l38 80Zm134 280h280-280Z"/></svg>';
+    const ICONO_CORAZON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5 6.5 5c2 0 3.5 1.1 5.5 3 2-1.9 3.5-3 5.5-3C21 5 22.8 8.6 21.5 11.8 19.5 16.4 12 21 12 21z"/></svg>';
+    const ICONO_PAPELERA = '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></svg>';
+
+    const resenas = new Map();
+    function resenaDe(id) {
+        if (!resenas.has(id)) resenas.set(id, T.pedir(`/api/review/producto/${id}`).catch(() => null));
+        return resenas.get(id);
+    }
+
+    function listaDe(texto) {
+        return String(texto || '').split(',').map((s) => s.trim()).filter(Boolean);
+    }
+
+    function iconoBtn(clases, icono, etiqueta, extra) {
+        const b = T.el('button', Object.assign({ type: 'button', clase: 't-icono-btn ' + clases, 'aria-label': etiqueta, title: etiqueta }, extra || {}));
+        b.innerHTML = icono; // icono es un SVG fijo, sin datos del usuario
+        return b;
+    }
+
+    // o: { href, deseo:boolean (mostrar corazón), enLista:boolean, principal:boolean (botón con texto),
+    //      quitar:boolean (papelera), alCarrito(datos), alDeseo(boton), alQuitar() }
+    function crearTarjeta(p, o) {
+        const id = p.producto_id;
+        const stock = Number(p.cantidad_stock) || 0;
+        const agotado = p.estado === 'agotado' || stock <= 0;
+        const tallas = T.chips(T.opcionesTalla(p), null, () => cant.maximo(T.stockDeTalla(p, tallas.valor())), 'Talla');
+        const colores = T.chips(listaDe(p.color), null, null, 'Color');
+        const cant = T.cantidad(1, 1);
+        cant.maximo(T.stockDeTalla(p, tallas.valor()));
+        const datos = () => ({ talla: tallas.valor() || null, color: colores.valor() || null, cantidad: cant.valor() });
+
+        const acciones = T.el('div', { clase: 'lt-acciones' });
+        if (o.principal) {
+            const b = T.el('button', { type: 'button', clase: 'lt-btn cart_btn', disabled: agotado, onclick: () => o.alCarrito(datos()) });
+            b.innerHTML = ICONO_CARRITO;
+            b.append(agotado ? 'Agotado' : 'Añadir al carrito');
+            acciones.append(b);
+        } else {
+            acciones.append(T.el('span', { clase: 'lt-espacio' }));
+            acciones.append(iconoBtn('cart_btn', ICONO_CARRITO, agotado ? 'Agotado' : 'Añadir al carrito', { disabled: agotado, onclick: () => o.alCarrito(datos()) }));
+        }
+        let btnDeseo = null;
+        if (o.deseo) {
+            btnDeseo = iconoBtn('wishlist_btn lt-deseo' + (o.enLista ? ' activo' : ''), ICONO_CORAZON, 'Guardar en lista de deseos',
+                { 'aria-pressed': o.enLista ? 'true' : 'false', onclick: () => o.alDeseo(btnDeseo) });
+            acciones.append(btnDeseo);
+        }
+        if (o.quitar) {
+            acciones.append(iconoBtn('wishlist_btn lt-quitar', ICONO_PAPELERA, 'Quitar de la lista de deseos', { onclick: () => o.alQuitar() }));
+        }
+
+        const resena = T.el('div', { clase: 'lt-resena' });
+        resenaDe(id).then((r) => {
+            if (r && Number(r.total) > 0) resena.append(T.estrellas(r.promedio), T.el('span', { texto: `(${r.total})` }));
+        });
+
+        const opcion = (nombre, grupo) => T.el('div', {}, T.el('span', { clase: 'lt-etiqueta', texto: nombre }), grupo.nodo);
+        const cuerpo = T.el('div', { clase: 'lt-cuerpo' },
+            T.el('span', { clase: 'lt-cat', texto: (p.Categoria && p.Categoria.nombre_categoria) || 'Sin categoría' }),
+            T.el('h3', { clase: 'lt-nombre' }, T.el('a', { href: o.href, texto: p.nombre_producto })),
+            T.el('div', { clase: 'lt-precio', texto: T.pesos(p.precio) }),
+            resena);
+        if (!agotado) {
+            cuerpo.append(T.el('div', { clase: 'lt-opciones' }, opcion('Talla', tallas), opcion('Color', colores)),
+                T.el('div', { clase: 'lt-cant' }, cant.nodo));
+        }
+        cuerpo.append(acciones);
+
+        return T.el('article', { clase: 'lt-card' },
+            T.el('a', { href: o.href, clase: 'lt-img', 'aria-label': p.nombre_producto },
+                T.el('img', { src: p.imagenes || '/assets/img/producto-vacio.svg', alt: p.nombre_producto, loading: 'lazy' }),
+                agotado ? T.el('span', { clase: 'lt-badge', texto: 'Agotado' }) : null),
+            cuerpo);
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        const cont = document.querySelector('.products__container');
+        cont.classList.add('lt-grid');
+        const clienteId = localStorage.getItem('cliente_id');
+        const deseos = new Map(); // producto_id -> wishlist_id
+        let productos = [];
+        let categoria = 'all';
+        let busqueda = new URLSearchParams(location.search).get('q') || '';
+
+        function pintar() {
+            const q = busqueda.trim().toLowerCase();
+            const lista = productos.filter((p) =>
+                (categoria === 'all' || (p.Categoria && p.Categoria.nombre_categoria.toLowerCase() === categoria.toLowerCase())) &&
+                (!q || String(p.nombre_producto).toLowerCase().includes(q)));
+            cont.replaceChildren();
+            if (!lista.length) {
+                cont.append(T.el('div', { clase: 'lt-vacio' }, T.el('p', { texto: 'No hay prendas que coincidan con tu búsqueda.' })));
+                return;
+            }
+            for (const p of lista) cont.append(crearTarjeta(p, {
+                href: `/detailsCliente/${p.producto_id}`,
+                deseo: true,
+                enLista: deseos.has(p.producto_id),
+                alCarrito: (d) => anadirCarrito(p, d),
+                alDeseo: (btn) => alternarDeseo(p, btn),
+            }));
+        }
+
+        async function anadirCarrito(p, d) {
+            if (!clienteId) { T.aviso('Inicia sesión para añadir prendas al carrito', 'error'); return; }
+            try {
+                await T.pedir('/api/cart/cart', { method: 'POST', body: {
+                    cliente_id: clienteId, producto_id: p.producto_id, cantidad: d.cantidad,
+                    talla: d.talla, color: d.color, fecha_agregado: new Date().toISOString() } });
+                T.aviso(`${p.nombre_producto} se añadió al carrito`, 'ok', { url: '/cartCliente', texto: 'Ver carrito' });
+                T.contadores();
+            } catch (e) { T.aviso(e.message, 'error'); }
+        }
+
+        async function alternarDeseo(p, btn) {
+            if (!clienteId) { T.aviso('Inicia sesión para guardar prendas en tu lista de deseos', 'error'); return; }
+            btn.disabled = true;
+            try {
+                if (deseos.has(p.producto_id)) {
+                    await T.pedir(`/api/wishlist/${deseos.get(p.producto_id)}`, { method: 'DELETE' });
+                    deseos.delete(p.producto_id);
+                    btn.classList.remove('activo'); btn.setAttribute('aria-pressed', 'false');
+                    T.aviso('Se quitó de tu lista de deseos', 'ok');
+                } else {
+                    const nuevo = await T.pedir('/api/wishlist/List', { method: 'POST', body: {
+                        cliente_id: clienteId, producto_id: p.producto_id, fecha_agregado: new Date().toISOString() } });
+                    deseos.set(p.producto_id, nuevo.wishlist_id);
+                    btn.classList.add('activo'); btn.setAttribute('aria-pressed', 'true');
+                    T.aviso('Se guardó en tu lista de deseos', 'ok', { url: '/whishlistCliente', texto: 'Ver lista' });
+                }
+                T.contadores();
+            } catch (e) { T.aviso(e.message, 'error'); }
+            btn.disabled = false;
+        }
+
+        try {
+            const [prods, lista] = await Promise.all([
+                fetch('/api/product').then((r) => r.json()),
+                clienteId ? T.pedir(`/api/wishlist/cliente/${clienteId}`).catch(() => []) : [],
+            ]);
+            productos = Array.isArray(prods) ? prods : [];
+            for (const i of lista || []) deseos.set(i.producto_id, i.wishlist_id);
+        } catch (error) {
+            console.error('Error al cargar productos:', error);
+        }
+        pintar();
+
+        // Las categorías salen del catálogo real; el clic se atiende en la lista para incluir las que llegan después.
+        const listaCategorias = document.querySelector('.categories__tabs');
+        listaCategorias.addEventListener('click', (e) => {
+            const tab = e.target.closest('.category__tab');
+            if (!tab) return;
+            listaCategorias.querySelectorAll('.category__tab').forEach((t) => t.classList.remove('active'));
+            tab.classList.add('active');
+            categoria = tab.getAttribute('data-category');
+            pintar();
+        });
+        T.pedir('/api/category').then((cats) => {
+            for (const c of cats) if (c.estado !== 'inactivo') listaCategorias.append(T.el('li', { clase: 'category__tab', 'data-category': c.nombre_categoria, texto: c.nombre_categoria }));
+        }).catch(() => {});
+        const buscador = document.querySelector('.header_search input');
+        if (buscador) {
+            if (busqueda) buscador.value = busqueda;
+            buscador.addEventListener('input', () => { busqueda = buscador.value; pintar(); });
+        }
+
+        T.contadores();
+    });
+    </script>
+    <script src="/js/cabecera.js"></script>
+</body>
+</html>

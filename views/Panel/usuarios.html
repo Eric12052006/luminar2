@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Usuarios | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+</head>
+<body class="panel" data-pagina="usuarios" data-titulo="Usuarios" data-subtitulo="Quién puede entrar al panel y qué puede hacer cada persona">
+  <main id="contenido">
+    <section>
+      <div class="herramientas cabeza-seccion">
+        <h2 class="titulo-seccion">Usuarios</h2>
+        <div class="filtro"><label for="buscarUsuario">Buscar</label><input class="entrada" type="search" id="buscarUsuario" placeholder="Nombre o correo"></div>
+        <button class="btn espacio" type="button" id="nuevoUsuario">Nuevo usuario</button>
+      </div>
+      <div class="tabla-caja">
+        <table class="tabla">
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Acceso</th><th>Permisos</th><th>Estado</th><th>Último acceso</th><th></th></tr></thead>
+          <tbody id="cuerpoUsuarios"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (function () {
+      const { el, pedir, aviso, confirmar, insignia, filaVacia, fecha } = Panel;
+      const $ = (id) => document.getElementById(id);
+      const miId = Number(localStorage.getItem('usuario_id'));
+      const ACCESO = { 1: 'Solo tienda', 2: 'Panel con permisos', 3: 'Administrador' };
+      let usuarios = [];
+      let catalogo = [];
+      let predeterminados = [];
+
+      const campo = (etiqueta, entrada, ayuda, ancho) =>
+        el('div', { clase: `campo${ancho ? ' ancho' : ''}` }, el('label', { texto: etiqueta }), entrada, ayuda ? el('small', { texto: ayuda }) : null);
+      const conEtiqueta = (etiqueta, entrada, ayuda, ancho) => {
+        const id = `c${Math.random().toString(36).slice(2, 8)}`;
+        entrada.id = id;
+        const nodo = campo(etiqueta, entrada, ayuda, ancho);
+        nodo.querySelector('label').setAttribute('for', id);
+        return nodo;
+      };
+
+      // Ventana con formulario: guardar() debe lanzar un error si algo falla.
+      function ventana(titulo, campos, etiquetaGuardar, guardar) {
+        const error = el('p', { clase: 'cifra-nota', role: 'alert', style: 'color:var(--rojo);margin:.75rem 0 0' });
+        const guardarBtn = el('button', { clase: 'btn', type: 'submit', texto: etiquetaGuardar });
+        const dialogo = el('dialog', { clase: 'ventana' },
+          el('form', { novalidate: true },
+            el('div', { clase: 'ventana__cabeza' }, el('h2', { texto: titulo }),
+              el('button', { clase: 'btn sec sm', type: 'button', 'aria-label': 'Cerrar', texto: 'Cerrar', onclick: () => dialogo.close() })),
+            el('div', { clase: 'ventana__cuerpo' }, el('div', { clase: 'campos' }, campos), error),
+            el('div', { clase: 'ventana__pie' },
+              el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: () => dialogo.close() }), guardarBtn)));
+        dialogo.querySelector('form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          error.textContent = '';
+          guardarBtn.disabled = true;
+          try { await guardar(); dialogo.close(); } catch (err) { error.textContent = err.message; } finally { guardarBtn.disabled = false; }
+        });
+        dialogo.addEventListener('close', () => dialogo.remove());
+        document.body.append(dialogo);
+        dialogo.showModal();
+      }
+
+      // ---------- Acceso y permisos ----------
+      // Bloque reutilizable: nivel de acceso + casillas de permisos. leer() devuelve lo que se envía al servidor.
+      function bloqueAcceso(u, nivelInicial) {
+        const nivel = el('select', {}, [1, 2, 3].map((n) => el('option', { value: n, texto: ACCESO[n], selected: n === nivelInicial })));
+        const cajas = new Map();
+        const marcados = new Set(u && u.rol_id === 2 ? u.permisos : predeterminados);
+        const caja = (p) => {
+          const input = el('input', { type: 'checkbox', value: p.clave, checked: marcados.has(p.clave) });
+          cajas.set(p.clave, input);
+          return el('label', { clase: 'permiso' }, input, el('span', { texto: p.texto }));
+        };
+        const grupos = [...new Set(catalogo.map((p) => p.grupo))];
+        const lista = el('div', { clase: 'permisos' },
+          el('div', { clase: 'permisos__atajos' },
+            el('button', { clase: 'btn sec sm', type: 'button', texto: 'Marcar todos', onclick: () => cajas.forEach((c) => { c.checked = true; }) }),
+            el('button', { clase: 'btn sec sm', type: 'button', texto: 'Quitar todos', onclick: () => cajas.forEach((c) => { c.checked = false; }) })),
+          grupos.map((g) => el('fieldset', { clase: 'permisos__grupo', style: 'min-width:0;margin:0' },
+            el('h3', { texto: g }), catalogo.filter((p) => p.grupo === g).map(caja))));
+        // Editar o gestionar exige poder ver; quitar "ver" quita lo que depende de él.
+        const DEPENDE = { 'ventas.gestionar': 'ventas.ver', 'productos.editar': 'productos.ver', 'clientes.editar': 'clientes.ver' };
+        cajas.forEach((c, clave) => c.addEventListener('change', () => {
+          if (c.checked && DEPENDE[clave]) cajas.get(DEPENDE[clave]).checked = true;
+          if (!c.checked) for (const [dep, base] of Object.entries(DEPENDE)) if (base === clave) cajas.get(dep).checked = false;
+        }));
+        const textos = {
+          1: 'Esta persona solo puede comprar en la tienda; no entra al panel.',
+          3: 'Tiene todos los permisos, incluida la gestión de usuarios. Úsalo solo para quien administra la tienda.',
+        };
+        const nota = el('p', { clase: 'nota-acceso' });
+        const refrescar = () => {
+          const n = Number(nivel.value);
+          lista.hidden = n !== 2;
+          nota.hidden = n === 2;
+          nota.textContent = textos[n] || '';
+        };
+        nivel.addEventListener('change', refrescar);
+        refrescar();
+        return {
+          nodos: [conEtiqueta('Acceso', nivel, 'Elige qué parte del sistema puede usar.', true), nota, lista],
+          leer() {
+            const n = Number(nivel.value);
+            return n === 2 ? { rol_id: n, permisos: [...cajas].filter(([, c]) => c.checked).map(([k]) => k) } : { rol_id: n };
+          },
+        };
+      }
+
+      const resumenPermisos = (u) => (u.rol_id === 3 ? 'Todos' : u.rol_id === 2 ? `${u.permisos.length} de ${catalogo.length}` : '—');
+
+      // ---------- Usuarios ----------
+      function pintarUsuarios() {
+        const q = $('buscarUsuario').value.trim().toLowerCase();
+        const lista = usuarios.filter((u) => `${u.nombre} ${u.apellido} ${u.correo_electronico}`.toLowerCase().includes(q));
+        const cuerpo = $('cuerpoUsuarios');
+        if (!lista.length) return filaVacia(cuerpo, 7, usuarios.length ? 'Ningún usuario coincide con la búsqueda.' : 'Todavía no hay usuarios. Crea el primero con "Nuevo usuario".');
+        cuerpo.replaceChildren(...lista.map((u) => {
+          const yo = u.usuario_id === miId;
+          return el('tr', {},
+            el('td', { texto: `${u.nombre} ${u.apellido || ''}`.trim() + (yo ? ' (tú)' : '') }),
+            el('td', { texto: u.correo_electronico }),
+            el('td', { texto: ACCESO[u.rol_id] || 'Sin acceso' }),
+            el('td', { texto: resumenPermisos(u) }),
+            el('td', {}, insignia(u.estado)),
+            el('td', { texto: u.ultimo_acceso ? fecha(u.ultimo_acceso) : 'Nunca' }),
+            el('td', {}, el('div', { clase: 'acciones' },
+              el('button', { clase: 'btn sec sm', type: 'button', texto: 'Editar', onclick: () => formularioUsuario(u) }),
+              yo ? null : el('button', { clase: 'btn sec sm', type: 'button', texto: 'Permisos', onclick: () => formularioPermisos(u) }),
+              yo ? null : el('button', { clase: 'btn sec sm', type: 'button', texto: u.estado === 'activo' ? 'Desactivar' : 'Activar', onclick: () => cambiarEstado(u) }),
+              yo ? null : el('button', { clase: 'btn peligro sm', type: 'button', texto: 'Eliminar', onclick: () => eliminarUsuario(u) }))));
+        }));
+      }
+
+      function formularioUsuario(u) {
+        const nuevo = !u;
+        const nombre = el('input', { type: 'text', value: nuevo ? '' : u.nombre, required: true, maxlength: 100 });
+        const apellido = el('input', { type: 'text', value: nuevo ? '' : u.apellido, maxlength: 100 });
+        const correo = el('input', { type: 'email', value: nuevo ? '' : u.correo_electronico, required: true, maxlength: 100 });
+        const clave = el('input', { type: 'password', autocomplete: 'new-password', maxlength: 128 });
+        const campos = [conEtiqueta('Nombre', nombre), conEtiqueta('Apellido', apellido), conEtiqueta('Correo electrónico', correo)];
+        let acceso = null;
+        if (nuevo) {
+          campos.push(conEtiqueta('Contraseña', clave, 'Mínimo 8 caracteres, con letras y números.', true));
+          acceso = bloqueAcceso(null, 2);
+          campos.push(...acceso.nodos);
+        } else {
+          campos.push(el('div', { clase: 'campo ancho' }, el('small', { texto: 'La contraseña no se cambia desde aquí: cada persona la cambia en "Mi perfil" o con "¿Olvidaste tu contraseña?". Para el acceso y los permisos usa el botón "Permisos".' })));
+        }
+
+        ventana(nuevo ? 'Nuevo usuario' : 'Editar usuario', campos, nuevo ? 'Crear usuario' : 'Guardar cambios', async () => {
+          if (!nombre.value.trim() || !correo.value.trim()) throw new Error('Escribe el nombre y el correo.');
+          if (nuevo) {
+            const c = clave.value;
+            if (c.length < 8 || !/[A-Za-z]/.test(c) || !/\d/.test(c)) throw new Error('La contraseña debe tener 8 o más caracteres, con letras y números.');
+            await pedir('/api/user', { method: 'POST', body: { nombre: nombre.value.trim(), apellido: apellido.value.trim(), correo_electronico: correo.value.trim(), contrasena: c, ...acceso.leer() } });
+          } else {
+            await pedir(`/api/user/${u.usuario_id}`, { method: 'POST', body: { nombre: nombre.value.trim(), apellido: apellido.value.trim() || u.apellido, correo_electronico: correo.value.trim() } });
+            if (u.usuario_id === miId) localStorage.setItem('nombre', nombre.value.trim());
+          }
+          aviso(nuevo ? 'Usuario creado.' : 'Cambios guardados.', 'ok');
+          await cargar();
+        });
+      }
+
+      function formularioPermisos(u) {
+        const acceso = bloqueAcceso(u, u.rol_id);
+        ventana(`Permisos de ${u.nombre} ${u.apellido || ''}`.trim(), acceso.nodos, 'Guardar permisos', async () => {
+          await pedir(`/api/user/${u.usuario_id}`, { method: 'POST', body: acceso.leer() });
+          aviso('Permisos actualizados. Se aplican la próxima vez que esta persona abra una página.', 'ok');
+          await cargar();
+        });
+      }
+
+      async function cambiarEstado(u) {
+        const nuevo = u.estado === 'activo' ? 'inactivo' : 'activo';
+        try {
+          await pedir(`/api/user/${u.usuario_id}`, { method: 'POST', body: { estado: nuevo } });
+          aviso(nuevo === 'activo' ? 'Usuario activado.' : 'Usuario desactivado: ya no podrá iniciar sesión.', 'ok');
+          await cargar();
+        } catch (e) { aviso(e.message, 'error'); }
+      }
+
+      async function eliminarUsuario(u) {
+        if (!(await confirmar(`¿Eliminar a ${u.nombre} ${u.apellido || ''}? Esta acción no se puede deshacer.`, 'Eliminar'))) return;
+        try {
+          await pedir(`/api/user/${u.usuario_id}`, { method: 'DELETE' });
+          aviso('Usuario eliminado.', 'ok');
+          await cargar();
+        } catch (e) { aviso(e.message, 'error'); }
+      }
+
+      async function cargar() {
+        try {
+          if (!catalogo.length) ({ catalogo, predeterminados } = await pedir('/api/user/permisos/catalogo'));
+          usuarios = await pedir('/api/user');
+          pintarUsuarios();
+        } catch (e) {
+          aviso('No se pudieron cargar los datos. Recarga la página.', 'error');
+        }
+      }
+
+      $('nuevoUsuario').addEventListener('click', () => formularioUsuario(null));
+      $('buscarUsuario').addEventListener('input', pintarUsuarios);
+      cargar();
+    })();
+  </script>
+</body>
+</html>

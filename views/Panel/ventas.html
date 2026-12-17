@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ventas | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+</head>
+<body class="panel" data-pagina="ventas" data-titulo="Ventas" data-subtitulo="Consulta los pedidos, cambia su estado y exporta el listado">
+  <main id="contenido">
+    <div class="herramientas">
+      <div class="filtro"><label for="buscar">Buscar</label><input class="entrada" type="search" id="buscar" placeholder="Pedido, cliente o prenda"></div>
+      <div class="filtro"><label for="estado">Estado del pedido</label><select class="selector" id="estado">
+        <option value="">Todos los estados</option>
+        <option>pendiente</option><option>confirmada</option><option>en proceso</option><option>enviada</option><option>entregada</option><option>cancelada</option>
+      </select></div>
+      <div class="filtro"><label for="desde">Desde (fecha)</label><input class="entrada" type="date" id="desde"></div>
+      <div class="filtro"><label for="hasta">Hasta (fecha)</label><input class="entrada" type="date" id="hasta"></div>
+      <button type="button" class="btn sec espacio" id="csv">Descargar CSV</button>
+      <a class="btn" href="/panel/nueva-venta">Nueva venta</a>
+    </div>
+    <div class="tabla-caja">
+      <table class="tabla">
+        <thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Prendas</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="cuerpo"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (async function () {
+      await Panel.listo;
+      const { el, pedir, pesos, aviso, insignia, filaVacia, fecha } = Panel;
+      const $ = (id) => document.getElementById(id);
+      // A qué estados puede pasar un pedido (igual que en el servidor). Cancelado es definitivo; uno entregado solo puede cancelarse.
+      const TRANSICIONES = {
+        pendiente: ['confirmada', 'en proceso', 'enviada', 'entregada', 'cancelada'],
+        confirmada: ['en proceso', 'enviada', 'entregada', 'cancelada'],
+        'en proceso': ['enviada', 'entregada', 'cancelada'],
+        enviada: ['entregada', 'cancelada'],
+        entregada: ['cancelada'],
+        cancelada: [],
+      };
+      let ordenes = [];
+      let pagos = [];
+      let visibles = [];
+
+      const cliente = (o) => (o.Client ? `${o.Client.nombre} ${o.Client.apellido}` : '—');
+      const nombresPrendas = (o) => (o.Detalles || []).map((d) => d.Producto && d.Producto.nombre_producto).filter(Boolean);
+      const resumen = (o) => { const n = nombresPrendas(o); return n.length ? n[0] + (n.length > 1 ? ` y ${n.length - 1} más` : '') : '—'; };
+      const tiempo = (o) => new Date(o.fecha_orden || 0).getTime();
+
+      function filtrar() {
+        const q = $('buscar').value.trim().toLowerCase();
+        const estado = $('estado').value;
+        const desde = $('desde').value ? new Date($('desde').value + 'T00:00:00').getTime() : null;
+        const hasta = $('hasta').value ? new Date($('hasta').value + 'T23:59:59').getTime() : null;
+        visibles = ordenes.filter((o) =>
+          (!estado || o.estado === estado) &&
+          (desde === null || tiempo(o) >= desde) && (hasta === null || tiempo(o) <= hasta) &&
+          (!q || [o.codigo_orden, cliente(o), ...nombresPrendas(o)].join(' ').toLowerCase().includes(q)))
+          .sort((a, b) => tiempo(b) - tiempo(a));
+        pintar();
+      }
+
+      function pintar() {
+        const cuerpo = $('cuerpo');
+        if (!visibles.length) return filaVacia(cuerpo, 7, ordenes.length ? 'Ninguna venta coincide con los filtros.' : 'Todavía no hay ventas. Registra la primera con "Nueva venta".');
+        cuerpo.replaceChildren(...visibles.map((o) => el('tr', {},
+          el('td', { texto: o.codigo_orden }),
+          el('td', { texto: fecha(o.fecha_orden) }),
+          el('td', { texto: cliente(o) }),
+          el('td', { texto: resumen(o) }),
+          el('td', { clase: 'num', texto: pesos(o.total) }),
+          el('td', {}, insignia(o.estado)),
+          el('td', {}, el('div', { clase: 'acciones' }, el('button', { clase: 'btn sec sm', type: 'button', texto: 'Ver detalle', onclick: () => detalle(o) }))))));
+      }
+
+      function detalle(o) {
+        const lineas = o.Detalles || [];
+        const misPagos = pagos.filter((p) => p.orden_id === o.orden_id);
+        // Sin el permiso de gestionar ventas, el detalle se puede ver pero no cambiar.
+        const puedeCambiar = Panel.tiene('ventas.gestionar');
+        const cancelada = o.estado === 'cancelada' || !puedeCambiar;
+        const permitidos = [o.estado, ...(TRANSICIONES[o.estado] || [])];
+        const selector = el('select', { clase: 'selector', id: 'nuevoEstado', disabled: cancelada }, permitidos.map((e) => el('option', { value: e, texto: e, selected: e === o.estado })));
+        const guardar = el('button', { clase: 'btn', type: 'button', texto: 'Guardar estado', disabled: cancelada });
+
+        const tablaLineas = el('div', { clase: 'tabla-caja' }, el('table', { clase: 'tabla' },
+          el('thead', {}, el('tr', {}, el('th', { texto: 'Prenda' }), el('th', { texto: 'Talla y color' }), el('th', { clase: 'num', texto: 'Cantidad' }), el('th', { clase: 'num', texto: 'Precio' }), el('th', { clase: 'num', texto: 'Subtotal' }))),
+          el('tbody', {}, lineas.length ? lineas.map((d) => {
+            const precio = Number(d.Producto ? d.Producto.precio : 0);
+            return el('tr', {}, el('td', { texto: d.Producto ? d.Producto.nombre_producto : '—' }), el('td', { texto: [d.talla, d.color].filter(Boolean).join(' · ') || '—' }), el('td', { clase: 'num', texto: d.cantidad }),
+              el('td', { clase: 'num', texto: pesos(precio) }), el('td', { clase: 'num', texto: pesos(precio * d.cantidad) }));
+          }) : el('tr', {}, el('td', { clase: 'vacio', colspan: 5, texto: 'Este pedido no tiene prendas.' })))));
+
+        const tablaPagos = el('div', { clase: 'tabla-caja' }, el('table', { clase: 'tabla' },
+          el('thead', {}, el('tr', {}, el('th', { texto: 'Código' }), el('th', { texto: 'Método' }), el('th', { clase: 'num', texto: 'Monto' }), el('th', { texto: 'Estado' }))),
+          el('tbody', {}, misPagos.length ? misPagos.map((p) => el('tr', {}, el('td', { texto: p.codigo_pago }), el('td', { texto: p.metodo_pago || '—' }),
+            el('td', { clase: 'num', texto: pesos(p.monto) }), el('td', {}, insignia(p.estado_pago))))
+            : el('tr', {}, el('td', { clase: 'vacio', colspan: 4, texto: 'Este pedido no tiene pagos registrados.' })))));
+
+        const ventana = el('dialog', { clase: 'ventana' },
+          el('div', { clase: 'ventana__cabeza' }, el('h2', { texto: `Pedido ${o.codigo_orden}` }),
+            el('button', { clase: 'btn sec sm', type: 'button', texto: 'Cerrar', onclick: () => ventana.close() })),
+          el('div', { clase: 'ventana__cuerpo' },
+            el('div', { clase: 'campos' },
+              el('div', { clase: 'campo' }, el('label', { texto: 'Cliente' }), el('span', { texto: cliente(o) })),
+              el('div', { clase: 'campo' }, el('label', { texto: 'Fecha' }), el('span', { texto: fecha(o.fecha_orden) })),
+              el('div', { clase: 'campo' }, el('label', { texto: 'Dirección de envío' }), el('span', { texto: o.direccion_envio || 'Sin dirección (venta en mostrador)' })),
+              el('div', { clase: 'campo' }, el('label', { texto: 'Notas' }), el('span', { texto: o.notas || 'Sin notas' }))),
+            el('h2', { texto: 'Prendas', style: 'margin:1rem 0 .5rem;font-size:1rem' }), tablaLineas,
+            el('p', { clase: 'cifra', texto: `Total: ${pesos(o.total)}`, style: 'text-align:right' }),
+            el('h2', { texto: 'Pagos', style: 'margin:.5rem 0 .5rem;font-size:1rem' }), tablaPagos,
+            el('div', { clase: 'campo', style: 'margin-top:1rem' },
+              el('label', { for: 'nuevoEstado', texto: 'Estado del pedido' }), selector,
+              !puedeCambiar ? el('small', { texto: 'Tu cuenta puede ver las ventas, pero no cambiarlas.' }) : (cancelada ? el('small', { texto: 'Este pedido está cancelado y no se puede modificar.' }) : null))),
+          el('div', { clase: 'ventana__pie' }, el('button', { clase: 'btn sec', type: 'button', texto: 'Cerrar', onclick: () => ventana.close() }), guardar));
+        ventana.addEventListener('close', () => ventana.remove());
+        document.body.append(ventana);
+        ventana.showModal();
+
+        guardar.addEventListener('click', async () => {
+          if (selector.value === o.estado) return aviso('El estado no ha cambiado.', 'error');
+          guardar.disabled = true;
+          try {
+            await pedir(`/api/order/${o.orden_id}`, { method: 'PUT', body: { estado: selector.value } });
+            o.estado = selector.value;
+            aviso('Estado actualizado.', 'ok');
+            ventana.close();
+            filtrar();
+          } catch (e) { aviso(e.message, 'error'); guardar.disabled = false; }
+        });
+      }
+
+      function descargar() {
+        if (!visibles.length) return aviso('No hay ventas para exportar con estos filtros.', 'error');
+        const celda = (v) => { let t = String(v == null ? '' : v); if (/^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
+        const filas = [['Pedido', 'Fecha', 'Cliente', 'Prendas', 'Total', 'Estado']].concat(visibles.map((o) =>
+          [o.codigo_orden, o.fecha_orden ? new Date(o.fecha_orden).toISOString().slice(0, 10) : '', cliente(o), nombresPrendas(o).join(' | '), Number(o.total), o.estado]));
+        const blob = new Blob(['﻿' + filas.map((f) => f.map(celda).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const enlace = el('a', { href: URL.createObjectURL(blob), download: 'ventas.csv' });
+        document.body.append(enlace);
+        enlace.click();
+        enlace.remove();
+        URL.revokeObjectURL(enlace.href);
+      }
+
+      ['buscar', 'estado', 'desde', 'hasta'].forEach((id) => $(id).addEventListener(id === 'buscar' ? 'input' : 'change', filtrar));
+      $('csv').addEventListener('click', descargar);
+
+      (async function () {
+        try {
+          [ordenes, pagos] = await Promise.all([pedir('/api/order'), pedir('/api/payment')]);
+          filtrar();
+        } catch (e) { aviso('No se pudieron cargar las ventas. Recarga la página.', 'error'); filaVacia($('cuerpo'), 7, 'No se pudieron cargar las ventas.'); }
+      })();
+    })();
+  </script>
+</body>
+</html>

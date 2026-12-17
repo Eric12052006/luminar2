@@ -1,0 +1,17 @@
+/* ---------- Logo: el de la tienda nueva (marco dorado abierto, firma y nombre) ---------- */
+.logo-luminar { position: relative; display: inline-block; margin: 0 .9rem; padding: .15rem .6rem; color: #75590b; text-decoration: none; line-height: 1; white-space: nowrap; }
+.logo-luminar::before, .logo-luminar::after { content: ""; position: absolute; pointer-events: none; border: 2px solid #b8901f; }
+.logo-luminar::before { top: -10px; right: -10px; left: 28%; height: 62%; border-width: 2px 2px 0 0; }
+.logo-luminar::after { bottom: -10px; left: -10px; right: 28%; height: 62%; border-width: 0 0 2px 2px; }
+.logo-luminar__firma { display: block; text-align: right; font: 400 .95rem/1 'Parisienne', cursive; }
+.logo-luminar__nombre { display: block; font: 600 1.85rem/1.05 'Cormorant Garamond', Georgia, serif; letter-spacing: .3em; }
+.logo-luminar--grande { margin-inline: 1.2rem; }
+.logo-luminar--grande .logo-luminar__firma { font-size: 1.25rem; }
+.logo-luminar--grande .logo-luminar__nombre { font-size: 2.6rem; }
+.logo-luminar--claro { color: #f2a7c0; }
+.logo-luminar--claro::before, .logo-luminar--claro::after { border-color: #f2a7c0; }
+
+/* En el panel el logo va sobre el menú lateral */
+.menu__logo .logo-luminar { margin: 0 .4rem; }
+.menu__logo .logo-luminar__nombre { font-size: 1.5rem; }
+.menu__logo small { display: block; margin-top: .9rem; }

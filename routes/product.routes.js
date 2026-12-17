@@ -1,0 +1,199 @@
+// Productos: la consulta es pública; crear, editar y borrar es solo del personal (lo controla server.js).
+const fs = require('fs');
+const { entero } = require('../utils/valores');
+const path = require('path');
+const express = require('express');
+const { Op, where, fn, col } = require('sequelize');
+const subida = require('../middleware/subida');
+const { MAX_TALLAS, opciones, leerTallas, repartir, guardarTallas } = require('../utils/variantes');
+
+// Solo estos campos se pueden escribir desde el formulario.
+const ESTADOS = ['activo', 'inactivo', 'agotado'];
+const texto = (valor) => (typeof valor === 'string' ? valor.trim() : '');
+
+// Revisa lo que llega del formulario. Devuelve los datos limpios o un mensaje que explica qué corregir.
+// Al crear, el nombre, la categoría, el precio y el stock son obligatorios; al editar solo se revisa lo que llega.
+function revisarFormulario(cuerpo, creando) {
+  const datos = {};
+  const hay = (campo) => cuerpo[campo] !== undefined;
+  if (creando || hay('nombre_producto')) {
+    const nombre = texto(cuerpo.nombre_producto);
+    if (!nombre) return { error: 'Escribe el nombre de la prenda' };
+    if (nombre.length > 100) return { error: 'El nombre admite hasta 100 caracteres' };
+    datos.nombre_producto = nombre;
+  }
+  if (creando || hay('precio')) {
+    const precio = typeof cuerpo.precio === 'string' && !cuerpo.precio.trim() ? NaN : entero(cuerpo.precio);
+    if (!Number.isFinite(precio) || precio < 0 || precio > 99999999) return { error: 'El precio debe ser un número de 0 en adelante' };
+    datos.precio = precio;
+  }
+  if (hay('stock_tallas')) {
+    // El stock por talla manda: de ahí salen el total y la lista de tallas de la prenda.
+    const { mapa, error } = leerTallas(cuerpo.stock_tallas);
+    if (error) return { error };
+    datos.stock_tallas = mapa;
+    datos.cantidad_stock = Object.values(mapa).reduce((suma, n) => suma + n, 0);
+  } else if (creando || hay('cantidad_stock')) {
+    const stock = typeof cuerpo.cantidad_stock === 'string' && !cuerpo.cantidad_stock.trim() ? NaN : entero(cuerpo.cantidad_stock);
+    if (!Number.isInteger(stock) || stock < 0 || stock > 1000000) return { error: 'El stock debe ser un número entero de 0 en adelante' };
+    datos.cantidad_stock = stock;
+  }
+  if (creando || hay('categoria_id')) {
+    const categoria = entero(cuerpo.categoria_id);
+    if (!Number.isInteger(categoria) || categoria < 1) return { error: 'Elige la categoría de la prenda' };
+    datos.categoria_id = categoria;
+  }
+  if (hay('estado')) {
+    if (!ESTADOS.includes(cuerpo.estado)) return { error: 'El estado de la prenda no es válido' };
+    datos.estado = cuerpo.estado;
+  }
+  const limites = { talla: MAX_TALLAS, color: 50, especificaciones: 100, descripcion: 2000 };
+  for (const [campo, largo] of Object.entries(limites)) {
+    if (!hay(campo)) continue;
+    const valor = texto(cuerpo[campo]);
+    if (valor.length > largo) {
+      return { error: campo === 'talla' ? `Las tallas admiten hasta ${MAX_TALLAS} caracteres en total (por ejemplo S,M,L)` : `El campo ${campo} admite hasta ${largo} caracteres` };
+    }
+    datos[campo] = valor || null;
+  }
+  if (datos.stock_tallas) delete datos.talla;
+  return { datos };
+}
+// El estado sigue al stock: sin unidades queda agotada y con unidades vuelve a estar activa.
+function ajustarEstado(datos, actual) {
+  const stock = datos.cantidad_stock !== undefined ? datos.cantidad_stock : actual && actual.cantidad_stock;
+  const estado = datos.estado !== undefined ? datos.estado : (actual ? actual.estado : 'activo');
+  if (stock === 0 && estado === 'activo') datos.estado = 'agotado';
+  else if (stock > 0 && estado === 'agotado') datos.estado = 'activo';
+}
+
+module.exports = (models) => {
+  const router = express.Router();
+  const { Product, Category, OrderDetail, Cart, Wishlist, Review, Variante, sequelize } = models;
+  const borrarImagen = (archivo) => { if (archivo) fs.unlink(archivo.path, () => {}); };
+  const nombreRepetido = async (nombre, exceptoId) => {
+    const condiciones = [where(fn('lower', col('nombre_producto')), nombre.toLowerCase())];
+    if (exceptoId) condiciones.push({ producto_id: { [Op.ne]: exceptoId } });
+    return !!(await Product.findOne({ where: { [Op.and]: condiciones } }));
+  };
+  const conCategoria = { model: Category, as: 'Categoria', attributes: ['nombre_categoria'] };
+  // Cada prenda trae sus tallas con las unidades de cada una.
+  const conTallas = { model: Variante, as: 'Variantes', attributes: ['talla', 'stock'] };
+  const ordenTallas = [[{ model: Variante, as: 'Variantes' }, 'variante_id', 'ASC']];
+  const leer = (id) => Product.findByPk(id, { include: [conCategoria, conTallas], order: ordenTallas });
+
+  router.get('/', async (req, res) => {
+    try {
+      res.json(await Product.findAll({ include: [conCategoria, conTallas], order: ordenTallas }));
+    } catch (error) {
+      res.status(500).json({ message: 'Error al obtener productos', error: error.message });
+    }
+  });
+
+  router.get('/:id', async (req, res) => {
+    try {
+      const producto = await leer(req.params.id);
+      if (!producto) return res.status(404).json({ message: 'Producto no encontrado' });
+      res.json(producto);
+    } catch (error) {
+      res.status(500).json({ message: 'Error al obtener producto', error: error.message });
+    }
+  });
+
+  router.post('/', subida.single('imagenes'), async (req, res) => {
+    try {
+      const { datos, error } = revisarFormulario(req.body, true);
+      if (error) { borrarImagen(req.file); return res.status(400).json({ message: error }); }
+      if (!(await Category.findByPk(datos.categoria_id))) { borrarImagen(req.file); return res.status(400).json({ message: 'La categoría elegida no existe' }); }
+      if (await nombreRepetido(datos.nombre_producto)) { borrarImagen(req.file); return res.status(409).json({ message: 'Ya existe una prenda con ese nombre' }); }
+      // Sin stock por talla, el total se reparte entre las tallas de la lista (o queda en una sola, "talla única").
+      const { stock_tallas, ...campos } = datos;
+      const mapa = stock_tallas || repartir(datos.cantidad_stock, opciones(datos.talla));
+      ajustarEstado(campos, null);
+      const imagenes = req.file ? `/images/${req.file.filename}` : null;
+      const producto = await sequelize.transaction(async (transaction) => {
+        const nuevo = await Product.create({ ...campos, imagenes, fecha_creacion: new Date() }, { transaction });
+        await guardarTallas(models, nuevo, mapa, transaction);
+        return nuevo;
+      });
+      res.status(201).json(await leer(producto.producto_id));
+    } catch (error) {
+      borrarImagen(req.file);
+      console.error('Error al crear producto:', error);
+      res.status(500).json({ message: 'No se pudo crear la prenda' });
+    }
+  });
+
+  router.put('/:id', subida.single('imagenes'), async (req, res) => {
+    try {
+      const producto = await Product.findByPk(req.params.id);
+      if (!producto) { borrarImagen(req.file); return res.status(404).json({ message: 'Producto no encontrado' }); }
+      const { datos, error } = revisarFormulario(req.body, false);
+      if (error) { borrarImagen(req.file); return res.status(400).json({ message: error }); }
+      if (datos.categoria_id !== undefined && !(await Category.findByPk(datos.categoria_id))) {
+        borrarImagen(req.file);
+        return res.status(400).json({ message: 'La categoría elegida no existe' });
+      }
+      if (datos.nombre_producto && (await nombreRepetido(datos.nombre_producto, producto.producto_id))) {
+        borrarImagen(req.file);
+        return res.status(409).json({ message: 'Ya existe una prenda con ese nombre' });
+      }
+      // Cambiar el total o las tallas por separado solo se entiende en una prenda de una sola talla.
+      const { stock_tallas, ...campos } = datos;
+      let mapa = stock_tallas;
+      if (!mapa && (campos.cantidad_stock !== undefined || campos.talla !== undefined)) {
+        const variantes = await Variante.findAll({ where: { producto_id: producto.producto_id }, order: [['variante_id', 'ASC']] });
+        const tallasActuales = variantes.map((v) => v.talla).filter(Boolean).join(',');
+        if (campos.talla !== undefined && (campos.talla || '') !== tallasActuales) {
+          borrarImagen(req.file);
+          return res.status(400).json({ message: 'Para cambiar las tallas indica también las unidades de cada una' });
+        }
+        if (campos.cantidad_stock !== undefined && campos.cantidad_stock !== producto.cantidad_stock) {
+          if (variantes.length > 1) {
+            borrarImagen(req.file);
+            return res.status(400).json({ message: 'Esta prenda tiene stock por talla: indica las unidades de cada talla' });
+          }
+          mapa = { [variantes.length ? variantes[0].talla : '']: campos.cantidad_stock };
+        }
+      }
+      ajustarEstado(campos, producto);
+      // Si llega una imagen nueva se usa; si no, se conserva la actual.
+      const imagenes = req.file ? `/images/${req.file.filename}` : producto.imagenes;
+      await sequelize.transaction(async (transaction) => {
+        await producto.update({ ...campos, imagenes, fecha_modificacion: new Date() }, { transaction });
+        if (mapa) await guardarTallas(models, producto, mapa, transaction);
+      });
+      res.json(await leer(producto.producto_id));
+    } catch (error) {
+      borrarImagen(req.file);
+      console.error('Error al actualizar producto:', error);
+      res.status(500).json({ message: 'No se pudo actualizar la prenda' });
+    }
+  });
+
+  router.delete('/:id', async (req, res) => {
+    try {
+      const producto = await Product.findByPk(req.params.id);
+      if (!producto) return res.status(404).json({ message: 'Producto no encontrado' });
+      // Una prenda que ya se vendió se conserva para el historial: se oculta poniéndola inactiva.
+      const vendidas = await OrderDetail.count({ where: { producto_id: producto.producto_id } });
+      if (vendidas) {
+        return res.status(409).json({ message: 'No se puede eliminar: ya tiene pedidos. Ponla en estado inactivo para ocultarla de la tienda.' });
+      }
+      await sequelize.transaction(async (transaction) => {
+        const donde = { where: { producto_id: producto.producto_id }, transaction };
+        await Variante.destroy(donde);
+        await Cart.destroy(donde);
+        await Wishlist.destroy(donde);
+        if (Review) await Review.destroy(donde);
+        await producto.destroy({ transaction });
+      });
+      res.json({ message: 'Producto eliminado correctamente' });
+    } catch (error) {
+      console.error('Error al eliminar producto:', error);
+      res.status(500).json({ message: 'No se pudo eliminar la prenda' });
+    }
+  });
+
+  return router;
+};

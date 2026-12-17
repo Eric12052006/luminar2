@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inicio | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="panel" data-pagina="inicio" data-titulo="Inicio" data-subtitulo="Resumen de la tienda con los datos de hoy">
+  <main id="contenido">
+    <p class="cifra-nota" id="sinPermisos" hidden>Tu cuenta aún no tiene permisos para trabajar en el panel. Pídele a un administrador que te los asigne en Usuarios.</p>
+    <section class="rejilla" aria-label="Cifras principales">
+      <article class="tarjeta" data-necesita="ventas"><span>Ventas totales</span><p class="cifra" id="totalVentas">—</p><span class="cifra-nota" id="notaVentas">&nbsp;</span></article>
+      <article class="tarjeta" data-necesita="clientes"><span>Clientes nuevos (30 días)</span><p class="cifra" id="totalClientes">—</p><span class="cifra-nota" id="notaClientes">&nbsp;</span></article>
+      <article class="tarjeta" data-necesita="ventas"><span>Pedidos pendientes</span><p class="cifra" id="pedidosPendientes">—</p><span class="cifra-nota" id="notaPendientes">&nbsp;</span></article>
+      <article class="tarjeta" data-necesita="productos"><span>Prendas con poco stock</span><p class="cifra" id="pocoStock">—</p><span class="cifra-nota">5 unidades o menos</span></article>
+    </section>
+
+    <section class="rejilla doble" data-necesita="ventas">
+      <article class="tarjeta"><h2>Ventas de los últimos 6 meses</h2><div class="grafico"><canvas id="ventasChart"></canvas></div></article>
+      <article class="tarjeta"><h2>Prendas más vendidas</h2><div class="grafico"><canvas id="productosChart"></canvas></div></article>
+    </section>
+
+    <section data-necesita="ventas">
+      <div class="herramientas cabeza-seccion">
+        <h2 class="titulo-seccion">Ventas recientes</h2>
+        <a class="btn sec sm espacio" href="/panel/ventas">Ver todas</a>
+      </div>
+      <div class="tabla-caja">
+        <table class="tabla">
+          <thead><tr><th>Pedido</th><th>Cliente</th><th>Prendas</th><th class="num">Total</th><th>Estado</th></tr></thead>
+          <tbody id="ventasRecientes"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (async function () {
+      await Panel.listo;
+      const { el, pedir, pesos, insignia, filaVacia } = Panel;
+      const $ = (id) => document.getElementById(id);
+      const ROSA = '#D6266F';
+      const clave = (f) => `${f.getFullYear()}-${f.getMonth()}`;
+      // Cada cifra solo se pide y se muestra si la cuenta tiene el permiso que la respalda.
+      const verVentas = Panel.tiene('ventas.ver') || Panel.tiene('reportes.ver');
+      const verClientes = Panel.tiene('clientes.ver') || verVentas || Panel.tiene('ventas.crear');
+      const verProductos = Panel.tiene('productos.ver');
+      const ocultos = { ventas: !verVentas, clientes: !verClientes, productos: !verProductos };
+      document.querySelectorAll('[data-necesita]').forEach((nodo) => { if (ocultos[nodo.dataset.necesita]) nodo.hidden = true; });
+      if (!verProductos && !verVentas && !verClientes) $('sinPermisos').hidden = false;
+      try {
+        const [ordenes, clientes, productos] = await Promise.all([verVentas ? pedir('/api/order') : [], verClientes ? pedir('/api/client') : [], verProductos ? pedir('/api/product') : []]);
+        const validas = ordenes.filter((o) => o.estado !== 'cancelada');
+        const fechaDe = (o) => new Date(o.fecha_orden || Date.now());
+
+        const meses = [];
+        for (let i = 5; i >= 0; i--) {
+          const f = new Date(new Date().getFullYear(), new Date().getMonth() - i, 1);
+          meses.push({ clave: clave(f), etiqueta: f.toLocaleDateString('es-CO', { month: 'short' }), total: 0 });
+        }
+        for (const o of validas) { const m = meses.find((x) => x.clave === clave(fechaDe(o))); if (m) m.total += Number(o.total); }
+
+        $('totalVentas').textContent = pesos(validas.reduce((s, o) => s + Number(o.total), 0));
+        const [anterior, actual] = [meses[4].total, meses[5].total];
+        $('notaVentas').textContent = anterior ? `${Math.round(((actual - anterior) / anterior) * 100)}% frente al mes anterior` : (actual ? 'Sin ventas el mes anterior' : 'Sin ventas este mes');
+
+        const hace30 = Date.now() - 30 * 864e5;
+        $('totalClientes').textContent = clientes.filter((c) => new Date(c.fecha_registro).getTime() >= hace30).length;
+        $('notaClientes').textContent = `${clientes.length} clientes en total`;
+
+        const pendientes = ordenes.filter((o) => o.estado === 'pendiente').length;
+        $('pedidosPendientes').textContent = pendientes;
+        $('notaPendientes').textContent = pendientes ? 'Esperan confirmación' : 'Todo al día';
+        $('pocoStock').textContent = productos.filter((p) => p.estado !== 'inactivo' && p.cantidad_stock <= 5).length;
+
+        const unidades = new Map();
+        for (const o of validas) for (const d of o.Detalles || []) {
+          const n = d.Producto && d.Producto.nombre_producto;
+          if (n) unidades.set(n, (unidades.get(n) || 0) + d.cantidad);
+        }
+        const top = [...unidades].sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+        const base = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } };
+        new Chart($('ventasChart'), { type: 'line', data: { labels: meses.map((m) => m.etiqueta), datasets: [{ data: meses.map((m) => m.total), borderColor: ROSA, backgroundColor: 'rgba(214,38,111,.1)', fill: true, tension: .3 }] }, options: { ...base, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => pesos(c.parsed.y) } } } } });
+        new Chart($('productosChart'), { type: 'bar', data: { labels: top.map((t) => t[0]), datasets: [{ data: top.map((t) => t[1]), backgroundColor: ROSA, borderRadius: 6 }] }, options: base });
+
+        const recientes = [...ordenes].sort((a, b) => fechaDe(b) - fechaDe(a)).slice(0, 5);
+        const cuerpo = $('ventasRecientes');
+        if (!recientes.length) return filaVacia(cuerpo, 5, 'Todavía no hay ventas registradas.');
+        cuerpo.replaceChildren(...recientes.map((o) => {
+          const prendas = (o.Detalles || []).map((d) => d.Producto && d.Producto.nombre_producto).filter(Boolean);
+          return el('tr', {},
+            el('td', { texto: o.codigo_orden }),
+            el('td', { texto: o.Client ? `${o.Client.nombre} ${o.Client.apellido}` : '—' }),
+            el('td', { texto: prendas.length ? prendas[0] + (prendas.length > 1 ? ` y ${prendas.length - 1} más` : '') : '—' }),
+            el('td', { clase: 'num', texto: pesos(o.total) }),
+            el('td', {}, insignia(o.estado)));
+        }));
+      } catch (error) {
+        Panel.aviso('No se pudieron cargar los datos. Recarga la página.', 'error');
+      }
+    })();
+  </script>
+</body>
+</html>

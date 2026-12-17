@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nueva venta | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+</head>
+<body class="panel" data-pagina="nueva-venta" data-titulo="Nueva venta" data-subtitulo="Elige el cliente, agrega las prendas y registra el pago">
+  <main id="contenido">
+    <article class="tarjeta">
+      <h2>Cliente</h2>
+      <div class="campos">
+        <div class="campo">
+          <label for="cliente">Cliente de la venta</label>
+          <select id="cliente"><option value="">Cargando clientes…</option></select>
+        </div>
+        <div class="campo">
+          <label>¿No está en la lista?</label>
+          <button type="button" class="btn sec" id="crearCliente">Crear cliente</button>
+        </div>
+      </div>
+    </article>
+
+    <article class="tarjeta">
+      <h2>Prendas</h2>
+      <div class="campos">
+        <div class="campo ancho">
+          <label for="producto">Prenda (solo activas y con stock)</label>
+          <select id="producto"><option value="">Cargando prendas…</option></select>
+        </div>
+        <div class="campo">
+          <label for="talla">Talla</label>
+          <select id="talla" disabled><option value="">—</option></select>
+        </div>
+        <div class="campo">
+          <label for="color">Color</label>
+          <select id="color" disabled><option value="">—</option></select>
+        </div>
+        <div class="campo">
+          <label for="cantidad">Cantidad</label>
+          <input type="number" id="cantidad" min="1" value="1">
+        </div>
+        <div class="campo">
+          <label>&nbsp;</label>
+          <button type="button" class="btn" id="agregar">Agregar</button>
+        </div>
+      </div>
+      <div class="tabla-caja separada">
+        <table class="tabla" aria-label="Prendas de la venta">
+          <thead><tr><th>Prenda</th><th>Talla y color</th><th class="num">Precio</th><th class="num">Cantidad</th><th class="num">Subtotal</th><th></th></tr></thead>
+          <tbody id="lineas"></tbody>
+        </table>
+      </div>
+      <p class="cifra derecha">Total: <span id="total">$0</span></p>
+    </article>
+
+    <article class="tarjeta">
+      <h2>Pago</h2>
+      <div class="campos">
+        <div class="campo">
+          <label for="metodo">Método de pago</label>
+          <select id="metodo"><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option></select>
+        </div>
+        <div class="campo">
+          <label for="notas">Notas (opcional)</label>
+          <input type="text" id="notas" maxlength="200">
+        </div>
+      </div>
+    </article>
+
+    <div class="herramientas">
+      <a class="btn sec" href="/panel/ventas">Cancelar</a>
+      <button type="button" class="btn espacio" id="registrar" disabled>Registrar venta</button>
+    </div>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (function () {
+      const { el, pedir, pesos, aviso, filaVacia } = Panel;
+      const $ = (id) => document.getElementById(id);
+      let productos = [];
+      // Clave de un solo uso de esta venta: si el envío se repite, el servidor devuelve la misma venta.
+      const nuevaClave = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
+      const claveVenta = nuevaClave();
+      const lineas = new Map(); // "producto_id|talla|color" -> { producto_id, talla, color, cantidad }
+      const opciones = (texto) => (texto ? String(texto).split(',').map((x) => x.trim()).filter(Boolean) : []);
+      // Unidades que quedan de una talla (o de la prenda, si no tiene tallas) y las que ya están en esta venta.
+      const stockDe = (p, talla) => { const v = (p.Variantes || []).find((x) => x.talla === (talla || '')); return v ? v.stock : 0; };
+      const unidadesDe = (id, talla) => [...lineas.values()].filter((l) => l.producto_id === id && (l.talla || null) === (talla || null)).reduce((s, l) => s + l.cantidad, 0);
+      const tallasDe = (p) => (p.Variantes || []).filter((v) => v.talla);
+
+      const opcion = (valor, texto) => el('option', { value: valor, texto });
+      const etiquetaCliente = (c) => `${c.nombre} ${c.apellido} — ${c.correo_electronico || 'sin correo'}`;
+
+      function pintarProductos() {
+        $('producto').replaceChildren(opcion('', productos.length ? 'Selecciona una prenda' : 'No hay prendas con stock'),
+          ...productos.map((p) => opcion(p.producto_id, `${p.nombre_producto} (${tallasDe(p).map((v) => `${v.talla} ${v.stock}`).join(' · ') || 'talla única'}, ${p.color || 'sin color'}) — ${pesos(p.precio)} · quedan ${p.cantidad_stock}`)));
+      }
+
+      function pintarClientes(clientes, elegido) {
+        $('cliente').replaceChildren(opcion('', clientes.length ? 'Selecciona un cliente' : 'No hay clientes registrados'),
+          ...clientes.map((c) => opcion(c.cliente_id, etiquetaCliente(c))));
+        if (elegido) $('cliente').value = String(elegido);
+        validar();
+      }
+
+      function pintarOpciones() {
+        const p = productos.find((x) => x.producto_id === Number($('producto').value));
+        // Las tallas sin unidades no se pueden elegir; cada una muestra cuántas quedan.
+        const tallas = p ? tallasDe(p) : [];
+        $('talla').replaceChildren(...(tallas.length
+          ? tallas.map((v) => { const o = opcion(v.talla, `${v.talla} (${v.stock})`); o.disabled = v.stock < 1; return o; })
+          : [opcion('', p ? 'Única' : '—')]));
+        const primera = tallas.find((v) => v.stock > 0);
+        if (primera) $('talla').value = primera.talla;
+        $('talla').disabled = tallas.length < 2;
+        const colores = p ? opciones(p.color) : [];
+        $('color').replaceChildren(...(colores.length ? colores.map((v) => opcion(v, v)) : [opcion('', p ? 'Única' : '—')]));
+        $('color').disabled = colores.length < 2;
+      }
+
+      function validar() { $('registrar').disabled = !($('cliente').value && lineas.size); }
+
+      function dibujar() {
+        const cuerpo = $('lineas');
+        let total = 0;
+        if (!lineas.size) filaVacia(cuerpo, 6, 'Aún no agregaste prendas. Elige una arriba y pulsa "Agregar".');
+        else {
+          cuerpo.replaceChildren(...[...lineas].map(([clave, linea]) => {
+            const { cantidad } = linea;
+            const p = productos.find((x) => x.producto_id === linea.producto_id);
+            const subtotal = Number(p.precio) * cantidad;
+            total += subtotal;
+            return el('tr', {},
+              el('td', { texto: p.nombre_producto }),
+              el('td', { texto: [linea.talla, linea.color].filter(Boolean).join(' · ') || '—' }),
+              el('td', { clase: 'num', texto: pesos(p.precio) }),
+              el('td', { clase: 'num', texto: cantidad }),
+              el('td', { clase: 'num', texto: pesos(subtotal) }),
+              el('td', {}, el('div', { clase: 'acciones' },
+                el('button', { clase: 'btn peligro sm', type: 'button', texto: 'Quitar', 'aria-label': `Quitar ${p.nombre_producto}`, onclick: () => { lineas.delete(clave); dibujar(); } }))));
+          }));
+        }
+        $('total').textContent = pesos(total);
+        validar();
+      }
+
+      async function cargar() {
+        try {
+          const [clientes, prendas] = await Promise.all([pedir('/api/client'), pedir('/api/product')]);
+          productos = prendas.filter((p) => p.estado !== 'inactivo' && p.cantidad_stock > 0);
+          pintarClientes(clientes);
+          pintarProductos();
+          pintarOpciones();
+        } catch (e) { aviso('No se pudieron cargar los datos. Recarga la página.', 'error'); }
+      }
+
+      $('agregar').addEventListener('click', () => {
+        const id = Number($('producto').value);
+        const cantidad = Number.parseInt($('cantidad').value, 10);
+        const p = productos.find((x) => x.producto_id === id);
+        if (!p) return aviso('Selecciona una prenda.', 'error');
+        if (!(cantidad > 0)) return aviso('La cantidad debe ser al menos 1.', 'error');
+        const talla = $('talla').value || null;
+        const color = $('color').value || null;
+        const quedan = stockDe(p, talla);
+        if (unidadesDe(id, talla) + cantidad > quedan) return aviso(`Solo quedan ${quedan} de "${p.nombre_producto}"${talla ? ` en talla ${talla}` : ''}.`, 'error');
+        const clave = [id, talla, color].join('|');
+        const actual = lineas.get(clave);
+        lineas.set(clave, { producto_id: id, talla, color, cantidad: (actual ? actual.cantidad : 0) + cantidad });
+        $('cantidad').value = 1;
+        dibujar();
+      });
+      $('cliente').addEventListener('change', validar);
+      $('producto').addEventListener('change', pintarOpciones);
+
+      // Crear cliente en una ventana
+      $('crearCliente').addEventListener('click', () => {
+        const campo = (id, etiqueta, tipo, requerido) => el('div', { clase: 'campo' },
+          el('label', { for: id, texto: etiqueta + (requerido ? ' *' : '') }), el('input', { id, type: tipo || 'text', required: requerido }));
+        const guardar = el('button', { clase: 'btn', type: 'button', texto: 'Guardar cliente' });
+        const ventana = el('dialog', { clase: 'ventana' },
+          el('div', { clase: 'ventana__cabeza' }, el('h2', { texto: 'Crear cliente' }),
+            el('button', { clase: 'btn sec sm', type: 'button', texto: 'Cerrar', onclick: () => ventana.close() })),
+          el('div', { clase: 'ventana__cuerpo' }, el('div', { clase: 'campos' },
+            campo('cNombre', 'Nombre', 'text', true), campo('cApellido', 'Apellido', 'text', true),
+            campo('cCorreo', 'Correo electrónico', 'email', true), campo('cTelefono', 'Teléfono', 'tel', false))),
+          el('div', { clase: 'ventana__pie' },
+            el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: () => ventana.close() }), guardar));
+        ventana.addEventListener('close', () => ventana.remove());
+        document.body.append(ventana);
+        ventana.showModal();
+
+        guardar.addEventListener('click', async () => {
+          const v = (id) => ventana.querySelector('#' + id).value.trim();
+          if (!v('cNombre') || !v('cApellido') || !v('cCorreo')) return aviso('Nombre, apellido y correo son obligatorios.', 'error');
+          guardar.disabled = true;
+          try {
+            const nuevo = await pedir('/api/client', { method: 'POST', body: { nombre: v('cNombre'), apellido: v('cApellido'), correo_electronico: v('cCorreo'), telefono: v('cTelefono') || null } });
+            const clientes = await pedir('/api/client');
+            pintarClientes(clientes, nuevo.cliente_id);
+            ventana.close();
+            aviso('Cliente creado y seleccionado.', 'ok');
+          } catch (e) { aviso(e.message, 'error'); guardar.disabled = false; }
+        });
+      });
+
+      $('registrar').addEventListener('click', async () => {
+        $('registrar').disabled = true;
+        try {
+          const orden = await pedir('/api/order', { method: 'POST', body: {
+            clave: claveVenta, cliente_id: Number($('cliente').value), estado: 'entregada', notas: $('notas').value.trim() || null,
+            detalles: [...lineas.values()].map(({ producto_id, talla, color, cantidad }) => ({ producto_id, talla, color, cantidad })),
+          } });
+          try {
+            await pedir('/api/payment', { method: 'POST', body: { orden_id: orden.orden_id, metodo_pago: $('metodo').value, estado_pago: 'completado' } });
+          } catch (e) {
+            aviso('La venta quedó registrada, pero no se pudo guardar el pago. Revísalo en Ventas.', 'error');
+            return setTimeout(() => { window.location.href = '/panel/ventas'; }, 2500);
+          }
+          aviso(`Venta ${orden.codigo_orden} registrada por ${pesos(orden.total)}.`, 'ok');
+          setTimeout(() => { window.location.href = '/panel/ventas'; }, 1500);
+        } catch (e) { aviso(e.message, 'error'); validar(); }
+      });
+
+      cargar();
+      dibujar();
+    })();
+  </script>
+</body>
+</html>

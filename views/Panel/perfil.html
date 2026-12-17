@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi perfil | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+</head>
+<body class="panel" data-pagina="perfil" data-titulo="Mi perfil" data-subtitulo="Tus datos y tu contraseña">
+  <main id="contenido">
+    <section class="rejilla doble">
+      <article class="tarjeta">
+        <h2>Mis datos</h2>
+        <form id="formPerfil" novalidate>
+          <div class="campos">
+            <div class="campo ancho" id="zonaFoto"></div>
+            <div class="campo"><label for="pNombre">Nombre</label><input id="pNombre" type="text" maxlength="100" required></div>
+            <div class="campo"><label for="pApellido">Apellido</label><input id="pApellido" type="text" maxlength="100"></div>
+            <div class="campo ancho"><label for="pCorreo">Correo electrónico</label><input id="pCorreo" type="email" maxlength="100" required></div>
+            <div class="campo ancho"><label for="pFoto">Foto de perfil</label><input id="pFoto" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><small>JPG, PNG, WEBP o GIF, de hasta 3 MB.</small></div>
+            <div class="campo"><label for="pRol">Acceso</label><input id="pRol" type="text" readonly></div>
+            <div class="campo"><label for="pRegistro">Cuenta creada el</label><input id="pRegistro" type="text" readonly></div>
+          </div>
+          <p class="cifra-nota error-texto" id="errorPerfil" role="alert"></p>
+          <div class="herramientas pie-form"><button class="btn" type="submit" id="guardarPerfil">Guardar cambios</button></div>
+        </form>
+      </article>
+
+      <article class="tarjeta">
+        <h2>Cambiar contraseña</h2>
+        <form id="formClave" novalidate>
+          <div class="campos">
+            <div class="campo ancho"><label for="cActual">Contraseña actual</label><input id="cActual" type="password" autocomplete="current-password" maxlength="128"></div>
+            <div class="campo ancho"><label for="cNueva">Contraseña nueva</label><input id="cNueva" type="password" autocomplete="new-password" maxlength="128"><small>Mínimo 8 caracteres, con letras y números.</small></div>
+            <div class="campo ancho"><label for="cRepetir">Repite la contraseña nueva</label><input id="cRepetir" type="password" autocomplete="new-password" maxlength="128"></div>
+          </div>
+          <p class="cifra-nota error-texto" id="errorClave" role="alert"></p>
+          <div class="herramientas pie-form"><button class="btn" type="submit" id="guardarClave">Cambiar contraseña</button></div>
+        </form>
+      </article>
+    </section>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (function () {
+      const { el, pedir, aviso, fecha } = Panel;
+      const $ = (id) => document.getElementById(id);
+      const id = localStorage.getItem('usuario_id');
+      let usuario = null;
+
+      function pintarFoto() {
+        const inicial = (usuario.nombre || '?').charAt(0).toUpperCase();
+        $('zonaFoto').replaceChildren(usuario.imagen_perfil
+          ? el('img', { clase: 'foto-perfil', src: usuario.imagen_perfil, alt: 'Tu foto de perfil' })
+          : el('span', { clase: 'avatar foto-perfil grande', texto: inicial }));
+      }
+
+      function pintar() {
+        $('pNombre').value = usuario.nombre || '';
+        $('pApellido').value = usuario.apellido || '';
+        $('pCorreo').value = usuario.correo_electronico || '';
+        const permisos = Array.isArray(usuario.permisos) ? usuario.permisos.length : 0;
+        $('pRol').value = usuario.rol_id === Panel.ROL.ADMIN ? 'Administrador (todos los permisos)' : `Personal del panel (${permisos} ${permisos === 1 ? 'permiso' : 'permisos'})`;
+        $('pRegistro').value = fecha(usuario.fecha_registro);
+        pintarFoto();
+      }
+
+      async function cargar() {
+        try {
+          if (!id) throw new Error('sin sesión');
+          usuario = await pedir(`/api/user/${id}`);
+          pintar();
+        } catch (e) {
+          aviso('No se pudieron cargar tus datos. Recarga la página.', 'error');
+        }
+      }
+
+      $('formPerfil').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const error = $('errorPerfil');
+        error.textContent = '';
+        const nombre = $('pNombre').value.trim();
+        const correo = $('pCorreo').value.trim();
+        if (!nombre || !correo) { error.textContent = 'Escribe tu nombre y tu correo.'; return; }
+        const boton = $('guardarPerfil');
+        boton.disabled = true;
+        try {
+          const archivo = $('pFoto').files[0];
+          if (archivo) {
+            if (archivo.size > 3 * 1024 * 1024) throw new Error('La foto pesa más de 3 MB.');
+            const datos = new FormData();
+            datos.append('profilePhoto', archivo);
+            const resp = await fetch(`/api/user/upload-photo/${id}`, { method: 'POST', body: datos });
+            if (!resp.ok) {
+              const cuerpo = await resp.json().catch(() => null);
+              throw new Error((cuerpo && cuerpo.message) || 'No se pudo subir la foto.');
+            }
+          }
+          usuario = await pedir(`/api/user/${id}`, { method: 'POST', body: { nombre, apellido: $('pApellido').value.trim(), correo_electronico: correo } });
+          // La respuesta del servidor no siempre trae la foto recién subida: se vuelve a pedir el perfil completo.
+          usuario = await pedir(`/api/user/${id}`);
+          localStorage.setItem('nombre', usuario.nombre);
+          Panel.mostrarNombre(usuario.nombre);
+          $('pFoto').value = '';
+          pintar();
+          aviso('Datos guardados.', 'ok');
+        } catch (err) {
+          error.textContent = err.message;
+        } finally {
+          boton.disabled = false;
+        }
+      });
+
+      $('formClave').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const error = $('errorClave');
+        error.textContent = '';
+        const actual = $('cActual').value;
+        const nueva = $('cNueva').value;
+        if (!actual) { error.textContent = 'Escribe tu contraseña actual.'; return; }
+        if (nueva.length < 8 || !/[A-Za-z]/.test(nueva) || !/\d/.test(nueva)) { error.textContent = 'La contraseña nueva debe tener 8 o más caracteres, con letras y números.'; return; }
+        if (nueva !== $('cRepetir').value) { error.textContent = 'Las contraseñas nuevas no coinciden.'; return; }
+        const boton = $('guardarClave');
+        boton.disabled = true;
+        try {
+          const { esValida } = await pedir('/api/user/verify-password', { method: 'POST', body: { contrasenaActual: actual } });
+          if (!esValida) throw new Error('La contraseña actual no es correcta.');
+          await pedir(`/api/user/${id}`, { method: 'POST', body: { Antigua_contrasena: actual, nueva_contrasena: nueva } });
+          $('formClave').reset();
+          aviso('Contraseña cambiada.', 'ok');
+        } catch (err) {
+          error.textContent = err.message;
+        } finally {
+          boton.disabled = false;
+        }
+      });
+
+      cargar();
+    })();
+  </script>
+</body>
+</html>

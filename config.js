@@ -1,0 +1,34 @@
+// Configuración de la aplicación. Todo valor sensible debe venir del archivo .env o del servidor;
+// aquí no se guardan contraseñas ni claves.
+require('dotenv').config();
+
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
+// Sin JWT_SECRET propio, en producción el servidor no arranca; en desarrollo se usa una clave
+// temporal distinta en cada arranque (las sesiones se cierran al reiniciar).
+let JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  if (NODE_ENV === 'production') {
+    throw new Error('Falta JWT_SECRET en el entorno (mínimo 32 caracteres).');
+  }
+  JWT_SECRET = require('crypto').randomBytes(32).toString('hex');
+}
+
+module.exports = {
+  NODE_ENV,
+  PORT: process.env.PORT || 5000,
+  JWT_SECRET,
+  DB_DIALECT: process.env.DB_DIALECT || 'mysql',
+  DB_HOST: process.env.DB_HOST || '127.0.0.1',
+  DB_PORT: process.env.DB_PORT || 3306,
+  DB_USER: process.env.DB_USER || '',
+  DB_PASSWORD: process.env.DB_PASSWORD || '',
+  DB_NAME: process.env.DB_NAME || 'luminar',
+  EMAIL_USER: process.env.EMAIL_USER || '',
+  EMAIL_PASS: process.env.EMAIL_PASS || '',
+  // Quien se registra solo debe confirmar su correo antes de ingresar. Por defecto se exige en producción;
+  // en local se puede activar con VERIFICAR_CORREO=si.
+  VERIFICAR_CORREO: process.env.VERIFICAR_CORREO ? process.env.VERIFICAR_CORREO === 'si' : NODE_ENV === 'production',
+  // Correo de la tienda: recibe el aviso de cada pedido nuevo hecho por un cliente (opcional).
+  CORREO_TIENDA: process.env.CORREO_TIENDA || '',
+};

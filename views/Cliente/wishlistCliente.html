@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+    <link rel="stylesheet" href="css/style.css">
+    <title>Lista de Deseos - LUMINAR</title>
+    <style>
+        /* ===== Tarjetas de prenda ===== */
+        .products__container.lt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1.5rem; align-items: stretch; }
+        .lt-card { display: flex; flex-direction: column; background: #fff; border: 1px solid #F0DBE4; border-radius: 14px; overflow: hidden; transition: box-shadow .2s, transform .2s; }
+        .lt-card:hover { box-shadow: 0 8px 24px rgba(214,38,111,.12); transform: translateY(-2px); }
+        .lt-img { position: relative; display: block; aspect-ratio: 4 / 5; background: #FDEEF4; }
+        .lt-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .lt-badge { position: absolute; top: .7rem; left: .7rem; background: #2B1B24; color: #fff; font-size: .78rem; font-weight: 600; padding: .2rem .7rem; border-radius: 99px; }
+        .lt-cuerpo { display: flex; flex-direction: column; gap: .55rem; padding: 1rem 1.1rem 1.1rem; flex: 1; }
+        .lt-cat { font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: #7A6571; }
+        .lt-nombre { margin: 0; font-size: 1.05rem; line-height: 1.3; font-weight: 600; color: #2B1B24; }
+        .lt-nombre a { color: inherit; text-decoration: none; }
+        .lt-nombre a:hover { color: #D6266F; }
+        .lt-precio { font-size: 1.15rem; font-weight: 700; color: #D6266F; }
+        .lt-resena { min-height: 1.2rem; display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: #7A6571; }
+        .lt-resena .t-estrellas { font-size: .95rem; }
+        .lt-opciones { display: grid; gap: .5rem; }
+        .lt-etiqueta { display: block; font-size: .72rem; color: #7A6571; text-transform: uppercase; letter-spacing: .06em; margin-bottom: .2rem; }
+        .lt-card .t-chip { min-width: 2.2rem; padding: .22rem .65rem; font-size: .82rem; }
+        .lt-cant { margin-top: .2rem; }
+        .lt-acciones { display: flex; align-items: center; gap: .5rem; margin-top: auto; padding-top: .7rem; }
+        .lt-acciones .lt-espacio { flex: 1; }
+        .lt-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; height: 42px; border: 0; border-radius: 99px; background: #D6266F; color: #fff; font: 600 .92rem inherit; font-family: inherit; cursor: pointer; transition: background .15s; }
+        .lt-btn:hover { background: #A81A55; }
+        .lt-btn:disabled { background: #E3CFD8; cursor: not-allowed; }
+        .lt-btn svg { width: 20px; height: 20px; fill: currentColor; }
+        .lt-btn:focus-visible, .t-icono-btn:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .t-icono-btn.lt-deseo svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+        .t-icono-btn.lt-deseo.activo svg { fill: currentColor; }
+        .lt-vacio { grid-column: 1 / -1; text-align: center; padding: 3rem 1rem; color: #7A6571; }
+        .lt-vacio p { margin: 0 0 1rem; }
+        .lt-vacio a { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 1.6rem; border-radius: 99px; background: #D6266F; color: #fff; font-weight: 600; text-decoration: none; }
+        .lt-vacio a:hover { background: #A81A55; }
+        .lt-vacio a:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        .lt-titulo-n { color: #7A6571; font-weight: 500; font-size: .6em; }
+            [hidden] { display: none !important; }
+    </style>
+    <link rel="stylesheet" href="/css/cabecera.css">
+</head>
+<body data-buscador="local">
+    <!-- HEADER -->
+    <header class="header">
+        <div class="header__top">
+            <div class="header__container container">
+                <div class="header__contact">
+                    <span>luminaropa@gmail.com</span>
+                    <span>+57 3134717406</span>
+                </div>
+                <p class="header__alert-news">LUMINAR</p>
+                <a href="/" class="header__top-action" data-cerrar-sesion>Cierre de sesión</a>
+            </div>
+        </div>
+
+        <nav class="nav container">
+            <a href="/indexCliente" class="nav__logo">
+                <img src="assets/img/Logo-Luminar.svg" alt="Logo Luminar" class="nav__logo-img">
+            </a>
+            <div class="nav__menu" id="nav__menu">
+                <ul class="nav__list">
+                    <li class="nav__item"><a href="/indexCliente" class="nav__link">INICIO</a></li>
+                    <li class="nav__item"><a href="/shopCliente" class="nav__link">Tienda</a></li>
+                    <li class="nav__item"><a href="/editarperfilCliente" class="nav__link">Mi cuenta</a></li>
+                    <li class="nav__item"><a href="/ordersCliente" class="nav__link">Pedidos</a></li>
+                </ul>
+                <div class="header_search">
+                    <input type="text" placeholder="Buscar productos..." class="form__input">
+                </div>
+            </div>
+            <div class="header__user-actions">
+                <a href="/whishlistCliente" class="header__action-btn">
+                    <img src="assets/img/icon-heart.svg" alt="Lista de Deseos">
+                    <span class="count">0</span>
+                </a>
+                <a href="/cartCliente" class="header__action-btn">
+                    <img src="assets/img/icon-cart.svg" alt="Carrito">
+                    <span class="count">0</span>
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <!-- WISHLIST SECTION -->
+    <section class="wishlist section">
+        <div class="container">
+            <h2 class="section__title">Mi <span>Lista de Deseos</span> <span id="wishlistCount" class="lt-titulo-n"></span></h2>
+            <div id="wishlistItemsBody" class="products__container grid">
+                <div id="loadingMessage" class="lt-vacio">Cargando tu lista...</div>
+            </div>
+            <div id="emptyWishlistMessage" style="display:none;" class="lt-vacio">
+                <p>Tu lista de deseos está vacía. Guarda con el corazón las prendas que te gusten.</p>
+                <a href="/shopCliente">Ir a la tienda</a>
+            </div>
+        </div>
+    </section>      
+
+    <!-- FOOTER -->
+    <footer class="footer"></footer>
+
+    <!-- Scripts -->
+    <script src="assets/js/main.js"></script>
+    <script src="/js/sesion.js"></script>
+    <script src="/js/vista-personal.js"></script>
+    <script src="/js/tienda-ui.js"></script>
+    <script>
+    // ===== Tarjeta de prenda (misma pieza en tienda, tienda pública y lista de deseos) =====
+    const T = window.Tienda;
+    const ICONO_CARRITO = '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M280-80q-33 0-56.5-23.5T200-160q0-33 23.5-56.5T280-240q33 0 56.5 23.5T360-160q0 33-23.5 56.5T280-80Zm400 0q-33 0-56.5-23.5T600-160q0-33 23.5-56.5T680-240q33 0 56.5 23.5T760-160q0 33-23.5 56.5T680-80ZM246-720l96 200h280l110-200H246Zm-38-80h590q23 0 35 20.5t1 41.5L692-482q-11 20-29.5 31T622-440H324l-44 80h480v80H280q-45 0-68-39.5t-2-78.5l54-98-144-304H40v-80h130l38 80Zm134 280h280-280Z"/></svg>';
+    const ICONO_CORAZON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5 6.5 5c2 0 3.5 1.1 5.5 3 2-1.9 3.5-3 5.5-3C21 5 22.8 8.6 21.5 11.8 19.5 16.4 12 21 12 21z"/></svg>';
+    const ICONO_PAPELERA = '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></svg>';
+
+    const resenas = new Map();
+    function resenaDe(id) {
+        if (!resenas.has(id)) resenas.set(id, T.pedir(`/api/review/producto/${id}`).catch(() => null));
+        return resenas.get(id);
+    }
+
+    function listaDe(texto) {
+        return String(texto || '').split(',').map((s) => s.trim()).filter(Boolean);
+    }
+
+    function iconoBtn(clases, icono, etiqueta, extra) {
+        const b = T.el('button', Object.assign({ type: 'button', clase: 't-icono-btn ' + clases, 'aria-label': etiqueta, title: etiqueta }, extra || {}));
+        b.innerHTML = icono; // icono es un SVG fijo, sin datos del usuario
+        return b;
+    }
+
+    // o: { href, deseo:boolean (mostrar corazón), enLista:boolean, principal:boolean (botón con texto),
+    //      quitar:boolean (papelera), alCarrito(datos), alDeseo(boton), alQuitar() }
+    function crearTarjeta(p, o) {
+        const id = p.producto_id;
+        const stock = Number(p.cantidad_stock) || 0;
+        const agotado = p.estado === 'agotado' || stock <= 0;
+        const tallas = T.chips(T.opcionesTalla(p), null, () => cant.maximo(T.stockDeTalla(p, tallas.valor())), 'Talla');
+        const colores = T.chips(listaDe(p.color), null, null, 'Color');
+        const cant = T.cantidad(1, 1);
+        cant.maximo(T.stockDeTalla(p, tallas.valor()));
+        const datos = () => ({ talla: tallas.valor() || null, color: colores.valor() || null, cantidad: cant.valor() });
+
+        const acciones = T.el('div', { clase: 'lt-acciones' });
+        if (o.principal) {
+            const b = T.el('button', { type: 'button', clase: 'lt-btn cart_btn', disabled: agotado, onclick: () => o.alCarrito(datos()) });
+            b.innerHTML = ICONO_CARRITO;
+            b.append(agotado ? 'Agotado' : 'Añadir al carrito');
+            acciones.append(b);
+        } else {
+            acciones.append(T.el('span', { clase: 'lt-espacio' }));
+            acciones.append(iconoBtn('cart_btn', ICONO_CARRITO, agotado ? 'Agotado' : 'Añadir al carrito', { disabled: agotado, onclick: () => o.alCarrito(datos()) }));
+        }
+        let btnDeseo = null;
+        if (o.deseo) {
+            btnDeseo = iconoBtn('wishlist_btn lt-deseo' + (o.enLista ? ' activo' : ''), ICONO_CORAZON, 'Guardar en lista de deseos',
+                { 'aria-pressed': o.enLista ? 'true' : 'false', onclick: () => o.alDeseo(btnDeseo) });
+            acciones.append(btnDeseo);
+        }
+        if (o.quitar) {
+            acciones.append(iconoBtn('wishlist_btn lt-quitar', ICONO_PAPELERA, 'Quitar de la lista de deseos', { onclick: () => o.alQuitar() }));
+        }
+
+        const resena = T.el('div', { clase: 'lt-resena' });
+        resenaDe(id).then((r) => {
+            if (r && Number(r.total) > 0) resena.append(T.estrellas(r.promedio), T.el('span', { texto: `(${r.total})` }));
+        });
+
+        const opcion = (nombre, grupo) => T.el('div', {}, T.el('span', { clase: 'lt-etiqueta', texto: nombre }), grupo.nodo);
+        const cuerpo = T.el('div', { clase: 'lt-cuerpo' },
+            T.el('span', { clase: 'lt-cat', texto: (p.Categoria && p.Categoria.nombre_categoria) || 'Sin categoría' }),
+            T.el('h3', { clase: 'lt-nombre' }, T.el('a', { href: o.href, texto: p.nombre_producto })),
+            T.el('div', { clase: 'lt-precio', texto: T.pesos(p.precio) }),
+            resena);
+        if (!agotado) {
+            cuerpo.append(T.el('div', { clase: 'lt-opciones' }, opcion('Talla', tallas), opcion('Color', colores)),
+                T.el('div', { clase: 'lt-cant' }, cant.nodo));
+        }
+        cuerpo.append(acciones);
+
+        return T.el('article', { clase: 'lt-card' },
+            T.el('a', { href: o.href, clase: 'lt-img', 'aria-label': p.nombre_producto },
+                T.el('img', { src: p.imagenes || '/assets/img/producto-vacio.svg', alt: p.nombre_producto, loading: 'lazy' }),
+                agotado ? T.el('span', { clase: 'lt-badge', texto: 'Agotado' }) : null),
+            cuerpo);
+    }
+
+    const clienteId = localStorage.getItem('cliente_id');
+    const lista = document.getElementById('wishlistItemsBody');
+    const vacio = document.getElementById('emptyWishlistMessage');
+    const contador = document.getElementById('wishlistCount');
+    let items = [];
+    let busqueda = '';
+
+    function pintar() {
+        contador.textContent = items.length ? `(${items.length})` : '';
+        lista.replaceChildren();
+        if (!items.length) { lista.style.display = 'none'; vacio.style.display = 'block'; return; }
+        vacio.style.display = 'none';
+        lista.style.display = '';
+        const q = busqueda.trim().toLowerCase();
+        const visibles = items.filter((it) => it.Producto && (!q || String(it.Producto.nombre_producto).toLowerCase().includes(q)));
+        if (!visibles.length) {
+            lista.append(T.el('div', { clase: 'lt-vacio' }, T.el('p', { texto: 'Ninguna prenda de tu lista coincide con la búsqueda.' })));
+            return;
+        }
+        for (const it of visibles) {
+            const p = it.Producto;
+            lista.append(crearTarjeta(p, {
+                href: `/detailsCliente/${p.producto_id}`,
+                principal: true,
+                quitar: true,
+                alCarrito: (d) => anadirCarrito(p, d),
+                alQuitar: () => quitar(it),
+            }));
+        }
+    }
+
+    async function anadirCarrito(p, d) {
+        try {
+            await T.pedir('/api/cart/cart', { method: 'POST', body: {
+                cliente_id: clienteId, producto_id: p.producto_id, cantidad: d.cantidad,
+                talla: d.talla, color: d.color, fecha_agregado: new Date().toISOString() } });
+            T.aviso(`${p.nombre_producto} se añadió al carrito`, 'ok', { url: '/cartCliente', texto: 'Ver carrito' });
+            T.contadores();
+        } catch (e) { T.aviso(e.message, 'error'); }
+    }
+
+    async function quitar(it) {
+        try {
+            await T.pedir(`/api/wishlist/${it.wishlist_id}`, { method: 'DELETE' });
+            items = items.filter((x) => x.wishlist_id !== it.wishlist_id);
+            pintar();
+            T.aviso('Se quitó de tu lista de deseos', 'ok');
+            T.contadores();
+        } catch (e) { T.aviso(e.message, 'error'); }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        lista.classList.add('lt-grid');
+        if (!clienteId) { lista.style.display = 'none'; vacio.style.display = 'block'; return; }
+        try {
+            const datos = await T.pedir(`/api/wishlist/cliente/${clienteId}`);
+            items = Array.isArray(datos) ? datos : [];
+        } catch (e) {
+            T.aviso('No se pudo cargar tu lista de deseos', 'error');
+        }
+        pintar();
+        T.contadores();
+        const buscador = document.querySelector('.header_search input');
+        if (buscador) buscador.addEventListener('input', () => { busqueda = buscador.value; pintar(); });
+    });
+    </script>
+    <script src="/js/cabecera.js"></script>
+</body>
+</html>

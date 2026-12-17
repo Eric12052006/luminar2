@@ -1,0 +1,92 @@
+@import url('/css/logo.css');
+
+/* Cabecera, logo, buscador, pie y adaptación a pantallas pequeñas de las páginas de la tienda.
+   Se carga al final para ordenar lo que las hojas de estilo antiguas dejaban sin responder. */
+
+/* ---------- Barra superior ---------- */
+.header__container { flex-wrap: wrap; gap: .25rem 1rem; }
+.header__top { padding-block: .6rem; }
+
+/* ---------- Navegación ---------- */
+.nav { flex-wrap: nowrap; row-gap: .5rem; padding-top: .9rem; }
+.nav__logo { display: inline-flex; align-items: center; flex-shrink: 0; }
+.nav__menu { flex: 1 1 auto; width: auto; min-width: 0; margin-left: 1.5rem; }
+.nav__link { white-space: nowrap; }
+.nav__toggle { display: none; align-items: center; justify-content: center; flex-direction: column; gap: 5px; width: 44px; height: 44px; padding: 0; background: #fff; border: 1px solid #F0DBE4; border-radius: 12px; cursor: pointer; }
+.nav__toggle span { display: block; width: 20px; height: 2px; background: #2B1B24; border-radius: 2px; transition: transform .2s, opacity .2s; }
+.nav__toggle[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.nav__toggle[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+.nav__toggle[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+.nav__toggle:focus-visible, .header_search input:focus-visible, .header_search button:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+
+/* ---------- Buscador del encabezado ---------- */
+.header_search { position: relative; flex: 0 1 320px; min-width: 0; margin-left: auto; }
+.header_search input { width: 100%; height: 44px; padding: 0 2.8rem 0 1rem; border: 1px solid #F0DBE4; border-radius: 999px; background: #fff; font: inherit; font-size: .92rem; color: #2B1B24; }
+.header_search input::placeholder { color: #7A6571; }
+.header_search .search__btn { position: absolute; top: 50%; right: .35rem; transform: translateY(-50%); display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #A81A55; cursor: pointer; }
+.header_search .search__btn:hover { background: #FDEEF4; }
+.header__user-actions { flex-shrink: 0; }
+
+/* ---------- Pie de página ---------- */
+.footer { background: #FDF6F9; border-top: 1px solid #F0DBE4; margin-top: 3rem; padding: 2rem 0 1rem; }
+.footer__content { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.5rem 2rem; }
+.footer__title { font-size: 1.05rem; margin-bottom: .6rem; color: #2B1B24; }
+.footer__list, .footer__social-list { list-style: none; padding: 0; margin: 0; }
+.footer__list li, .footer__social-list li { margin-bottom: .4rem; }
+.footer__list a, .footer__social-list a { color: #5b4651; text-decoration: none; }
+.footer__list a:hover, .footer__social-list a:hover { color: #D6266F; text-decoration: underline; }
+.footer__contact p { margin: 0 0 .4rem; color: #5b4651; overflow-wrap: anywhere; }
+.footer__bottom { text-align: center; margin-top: 1.5rem; font-size: .85rem; color: #7A6571; }
+
+/* ---------- Talla a la izquierda y color a la derecha ---------- */
+.lt-opciones, .dx-opciones, .linea__opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; align-items: start; }
+.lt-opciones > *, .dx-opciones > *, .linea__opciones > * { min-width: 0; }
+.dx-opciones { gap: 1.2rem 1.5rem; }
+.dx-opciones > :nth-child(n+3) { grid-column: 1 / -1; }
+.linea__opciones .linea__opcion { margin: 0; }
+
+/* ---------- Adaptación a pantallas ---------- */
+img, svg, video { max-width: 100%; }
+table { max-width: 100%; }
+
+@media (max-width: 991px) {
+  .nav { flex-wrap: wrap; height: auto; padding-block: 1.1rem .8rem; }
+  .nav__logo { order: 1; }
+  .header__user-actions { order: 2; margin-left: auto; }
+  .nav__toggle { display: inline-flex; order: 3; }
+  .nav__menu { order: 4; display: none; width: 100%; margin: 0; flex-direction: column; align-items: stretch; gap: .75rem; padding: .5rem 0 .75rem; border-top: 1px solid #F0DBE4; }
+  .nav__menu.abierto { display: flex; }
+  .nav__list { flex-direction: column; align-items: stretch; gap: 0; margin: 0; }
+  .nav__link { display: block; padding: .7rem .25rem; border-bottom: 1px solid #F7EAF0; }
+  .header_search { flex: 1 1 auto; width: 100%; margin: 0; }
+}
+
+@media (max-width: 640px) {
+  .header__contact { display: none; }
+  .header__container { justify-content: space-between; }
+  .header__alert-news { font-size: .8rem; }
+  .logo-luminar { margin: 0 .5rem; }
+  .logo-luminar__nombre { font-size: 1.45rem; letter-spacing: .22em; }
+  .logo-luminar__firma { font-size: .8rem; }
+  .logo-luminar--grande .logo-luminar__nombre { font-size: 2rem; }
+  .header__user-actions { column-gap: .75rem; }
+  .footer__content { flex-direction: column; }
+  .container { padding-inline: .9rem; }
+}
+
+@media (max-width: 380px) {
+  .logo-luminar__nombre { font-size: 1.25rem; letter-spacing: .16em; }
+  .nav__toggle { width: 40px; height: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav__toggle span { transition: none; }
+}
+
+/* Límite de unidades: el botón + se apaga al llegar al stock */
+.t-cantidad button:disabled { opacity: .35; cursor: not-allowed; background: none; color: #7A6571; }
+
+/* Formularios: los campos nunca se salen de su tarjeta */
+input, select, textarea { max-width: 100%; box-sizing: border-box; }
+.profile-section, .profile-section form { max-width: 100%; box-sizing: border-box; }
+.profile-section input, .profile-section select, .profile-section textarea { width: 100%; }

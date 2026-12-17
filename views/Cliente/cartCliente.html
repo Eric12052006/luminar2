@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-straight/css/uicons-regular-straight.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+    <link rel="stylesheet" href="css/style.css">
+    <title>Carrito de Compras - LUMINAR</title>
+    <style>
+        .carrito { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 2rem; align-items: start; margin-top: 2rem; }
+        .carrito__lista { display: grid; gap: 1.1rem; }
+        .linea { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 1.25rem; padding: 1.1rem; background: #fff; border: 1px solid #F0DBE4; border-radius: 16px; box-shadow: 0 2px 10px rgba(168, 26, 85, .05); }
+        .linea.agotada { background: #FDEEF4; }
+        .linea__foto { width: 120px; height: 150px; border-radius: 12px; overflow: hidden; background: #FDEEF4; }
+        .linea__foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .linea.agotada .linea__foto img { filter: grayscale(1); opacity: .6; }
+        .linea__cuerpo { display: grid; gap: .7rem; align-content: start; min-width: 0; }
+        .linea__categoria { color: #7A6571; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+        .linea__nombre { color: #2B1B24; font-size: 1.1rem; font-weight: 600; margin: 0; }
+        .linea__precio { color: #7A6571; font-size: .92rem; }
+        .linea__opcion { display: grid; gap: .3rem; }
+        .linea__opcion > span { color: #7A6571; font-size: .8rem; font-weight: 600; }
+        .linea__lado { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: .8rem; }
+        .linea__total { color: #A81A55; font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+        .linea__aviso { display: inline-block; background: #fff; color: #A81A55; border: 1px solid #D6266F; border-radius: 99px; padding: .25rem .8rem; font-size: .85rem; font-weight: 600; }
+        .linea__tope { color: #A81A55; font-size: .82rem; }
+        .resumen { position: sticky; top: 1.5rem; display: grid; gap: 1rem; padding: 1.5rem; background: #fff; border: 1px solid #F0DBE4; border-radius: 16px; box-shadow: 0 2px 10px rgba(168, 26, 85, .05); }
+        .resumen h3 { margin: 0; color: #2B1B24; font-size: 1.15rem; }
+        .resumen__fila { display: flex; justify-content: space-between; gap: 1rem; color: #7A6571; }
+        .resumen__fila.total { color: #2B1B24; font-size: 1.2rem; font-weight: 700; padding-top: .9rem; border-top: 1px solid #F0DBE4; }
+        .resumen__fila.total strong { color: #D6266F; }
+        .resumen .btn { width: 100%; text-align: center; height: auto; line-height: 1.2; padding: .95rem 1rem; }
+        .resumen .btn:disabled { opacity: .5; cursor: not-allowed; }
+        .resumen__seguir { text-align: center; color: #A81A55; font-weight: 600; text-decoration: underline; }
+        .resumen__seguir:hover { color: #D6266F; }
+        .resumen a:focus-visible, .linea button:focus-visible, .resumen .btn:focus-visible, .vacio .btn:focus-visible { outline: 2px solid #D6266F; outline-offset: 3px; }
+        .vacio { text-align: center; padding: 3.5rem 1.5rem; margin-top: 2rem; background: #FDEEF4; border: 1px dashed #D6266F; border-radius: 16px; display: grid; gap: 1rem; justify-items: center; }
+        .vacio svg { width: 64px; height: 64px; fill: none; stroke: #D6266F; stroke-width: 1.6; }
+        .vacio h3 { margin: 0; color: #2B1B24; }
+        .vacio p { margin: 0; color: #7A6571; }
+        .cargando { text-align: center; color: #7A6571; padding: 3rem 0; }
+        @media (max-width: 900px) {
+            .carrito { grid-template-columns: 1fr; }
+            .resumen { position: static; }
+        }
+        @media (max-width: 560px) {
+            .linea { grid-template-columns: 90px minmax(0, 1fr); }
+            .linea__foto { width: 90px; height: 115px; }
+            .linea__lado { grid-column: 1 / -1; flex-direction: row; align-items: center; }
+        }
+            [hidden] { display: none !important; }
+    </style>
+    <link rel="stylesheet" href="/css/cabecera.css">
+</head>
+
+<body>
+    <!-- HEADER -->
+    <header class="header">
+        <div class="header__top">
+            <div class="header__container container">
+                <div class="header__contact">
+                    <span>luminaropa@gmail.com</span>
+                    <span>+57 3134717406</span>
+                </div>
+                <p class="header__alert-news">LUMINAR</p>
+                <a href="/" class="header__top-action" data-cerrar-sesion>Cierre de sesión</a>
+            </div>
+        </div>
+        <nav class="nav container">
+            <a href="/indexCliente" class="nav__logo">
+                <img src="assets/img/Logo-Luminar.svg" alt="Logo Luminar" class="nav__logo-img">
+            </a>
+            <div class="nav__menu" id="nav__menu">
+                <ul class="nav__list">
+                    <li class="nav__item"><a href="/indexCliente" class="nav__link active-link">INICIO</a></li>
+                    <li class="nav__item"><a href="/shopCliente" class="nav__link">Tienda</a></li>
+                    <li class="nav__item"><a href="/editarperfilCliente" class="nav__link">Mi cuenta</a></li>
+                    <li class="nav__item"><a href="/ordersCliente" class="nav__link">Pedidos</a></li>
+                </ul>
+                <div class="header_search">
+                    <input type="text" placeholder="Buscar productos..." class="form__input">
+                    <button class="search__btn"><i class="fi fi-rr-search"></i></button>
+                </div>
+            </div>
+            <div class="header__user-actions">
+                <a href="/whishlistCliente" class="header__action-btn">
+                    <img src="assets/img/icon-heart.svg" alt="Lista de Deseos">
+                    <span class="count">0</span>
+                </a>
+                <a href="/cartCliente" class="header__action-btn">
+                    <img src="assets/img/icon-cart.svg" alt="Carrito">
+                    <span class="count">0</span>
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <!-- CART SECTION -->
+    <section class="cart section--lg">
+        <div class="container">
+            <h2 class="section__title">Mi <span>Carrito de Compras</span></h2>
+            <div id="carritoRaiz"><p class="cargando">Cargando tu carrito...</p></div>
+        </div>
+    </section>
+
+    <footer class="footer"></footer>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="assets/js/main.js"></script>
+    <script src="/js/sesion.js"></script>
+    <script src="/js/tienda-ui.js"></script>
+
+    <script>
+        (function () {
+            const { el, aviso, chips, cantidad, pedir, contadores, pesos, opcionesTalla, stockDeTalla } = window.Tienda;
+            const raiz = document.getElementById('carritoRaiz');
+            const clienteId = localStorage.getItem('cliente_id');
+            const FOTO_VACIA = '/assets/img/producto-vacio.svg';
+            let lineas = []; // { item, nodo, disponible, max, cant, totalNodo }
+            let categorias = {};
+            let resumenRefs = null;
+
+            // Clave de un solo uso de esta compra: si el envío se repite (doble clic, red lenta), el servidor devuelve el mismo pedido.
+            const nuevaClave = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
+            const claveCompra = nuevaClave();
+            const opciones = (texto) => (texto ? String(texto).split(',').map((s) => s.trim()).filter(Boolean) : []);
+
+            function iconoBasura() {
+                const ns = 'http://www.w3.org/2000/svg';
+                const svg = document.createElementNS(ns, 'svg');
+                svg.setAttribute('viewBox', '0 0 24 24');
+                svg.setAttribute('aria-hidden', 'true');
+                const p = document.createElementNS(ns, 'path');
+                p.setAttribute('d', 'M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9zm4 2v8h2v-8h-2zm4 0v8h2v-8h-2z');
+                svg.append(p);
+                return svg;
+            }
+
+            function iconoBolsa() {
+                const ns = 'http://www.w3.org/2000/svg';
+                const svg = document.createElementNS(ns, 'svg');
+                svg.setAttribute('viewBox', '0 0 24 24');
+                svg.setAttribute('aria-hidden', 'true');
+                const p = document.createElementNS(ns, 'path');
+                p.setAttribute('d', 'M6 7h12l1 13H5L6 7zm3 0a3 3 0 0 1 6 0');
+                p.setAttribute('stroke-linecap', 'round');
+                p.setAttribute('stroke-linejoin', 'round');
+                svg.append(p);
+                return svg;
+            }
+
+            const vigentes = () => lineas.filter((l) => l.disponible);
+            const totalPrendas = () => vigentes().reduce((s, l) => s + l.cant, 0);
+            const totalPesos = () => vigentes().reduce((s, l) => s + l.cant * Number(l.item.Producto.precio), 0);
+
+            function pintarResumen() {
+                if (!resumenRefs) return;
+                const n = totalPrendas();
+                resumenRefs.prendas.textContent = `${n} ${n === 1 ? 'prenda' : 'prendas'}`;
+                resumenRefs.total.textContent = pesos(totalPesos());
+                resumenRefs.boton.disabled = n === 0;
+            }
+
+            async function guardarCantidad(linea, nueva) {
+                const anterior = linea.cant;
+                if (nueva === anterior) return;
+                linea.cant = nueva;
+                linea.totalNodo.textContent = pesos(nueva * Number(linea.item.Producto.precio));
+                pintarResumen();
+                try {
+                    await pedir(`/api/cart/${linea.item.carrito_id}`, { method: 'PUT', body: { cantidad: nueva } });
+                    aviso('Cantidad actualizada', 'ok');
+                } catch (e) {
+                    linea.cant = anterior;
+                    linea.control.poner(anterior);
+                    linea.totalNodo.textContent = pesos(anterior * Number(linea.item.Producto.precio));
+                    pintarResumen();
+                    aviso(e.message, 'error');
+                }
+            }
+
+            async function guardarOpcion(linea, tipo, valor) {
+                try {
+                    await pedir(`/api/cart/${linea.item.carrito_id}/${tipo}`, { method: 'PUT', body: { [tipo]: valor } });
+                    linea.item[tipo] = valor;
+                    if (tipo === 'talla') {
+                        // La cantidad máxima pasa a ser lo que queda de la talla nueva.
+                        linea.max = stockDeTalla(linea.item.Producto, valor);
+                        linea.control.maximo(linea.max);
+                        linea.cant = linea.control.valor();
+                    }
+                    aviso(tipo === 'talla' ? 'Talla actualizada' : 'Color actualizado', 'ok');
+                } catch (e) {
+                    // El servidor la rechazó (sin stock suficiente o repetida): se vuelve a marcar la opción anterior.
+                    const chip = tipo === 'talla' ? linea.chipTalla : linea.chipColor;
+                    if (chip) chip.poner(linea.item[tipo]);
+                    aviso(e.message, 'error');
+                }
+            }
+
+            async function quitar(linea) {
+                try {
+                    await pedir(`/api/cart/${linea.item.carrito_id}`, { method: 'DELETE' });
+                    const nombre = linea.item.Producto ? linea.item.Producto.nombre_producto : 'La prenda';
+                    lineas = lineas.filter((l) => l !== linea);
+                    linea.nodo.remove();
+                    aviso(`Quitaste ${nombre} del carrito`, 'ok');
+                    contadores();
+                    if (!lineas.length) pintarVacio(); else pintarResumen();
+                } catch (e) {
+                    aviso(e.message, 'error');
+                }
+            }
+
+            function crearLinea(item) {
+                const p = item.Producto;
+                // El tope es lo que queda de la talla elegida, no de toda la prenda.
+                const deLaTalla = p ? stockDeTalla(p, item.talla) : 0;
+                const disponible = !!p && p.estado !== 'inactivo' && deLaTalla > 0;
+                const max = disponible ? deLaTalla : 0;
+                const linea = { item, disponible, max, cant: disponible ? Math.min(item.cantidad, max) : item.cantidad };
+                const nombre = p ? p.nombre_producto : 'Prenda eliminada';
+                const foto = el('img', { src: (p && p.imagenes) || FOTO_VACIA, alt: nombre, loading: 'lazy' });
+                foto.addEventListener('error', () => { if (foto.getAttribute('src') !== FOTO_VACIA) foto.src = FOTO_VACIA; });
+
+                const cuerpo = el('div', { clase: 'linea__cuerpo' },
+                    el('span', { clase: 'linea__categoria', texto: (p && categorias[p.categoria_id]) || 'Prenda' }),
+                    el('h3', { clase: 'linea__nombre', texto: nombre }),
+                    el('span', { clase: 'linea__precio', texto: p ? `${pesos(p.precio)} c/u` : '' }));
+
+                const lado = el('div', { clase: 'linea__lado' });
+                const quitarBtn = el('button', { clase: 't-icono-btn', type: 'button', 'aria-label': `Quitar ${nombre} del carrito`, title: 'Quitar', onclick: () => quitar(linea) }, iconoBasura());
+
+                if (disponible) {
+                    const tallas = opcionesTalla(p);
+                    const colores = opciones(p.color);
+                    const par = el('div', { clase: 'linea__opciones' });
+                    if (tallas.length) {
+                        const c = chips(tallas, item.talla, (v) => guardarOpcion(linea, 'talla', v), 'Talla');
+                        linea.chipTalla = c;
+                        par.append(el('div', { clase: 'linea__opcion' }, el('span', { texto: 'Talla' }), c.nodo));
+                    }
+                    if (colores.length) {
+                        const c = chips(colores, item.color, (v) => guardarOpcion(linea, 'color', v), 'Color');
+                        linea.chipColor = c;
+                        par.append(el('div', { clase: 'linea__opcion' }, el('span', { texto: 'Color' }), c.nodo));
+                    }
+                    if (par.children.length) cuerpo.append(par);
+                    linea.control = cantidad(linea.cant, max, (n) => guardarCantidad(linea, n));
+                    cuerpo.append(el('div', { clase: 'linea__opcion' }, el('span', { texto: 'Cantidad' }), linea.control.nodo));
+                    if (item.cantidad > max) cuerpo.append(el('span', { clase: 'linea__tope', texto: `Solo quedan ${max} unidades; ajustamos tu cantidad.` }));
+                    linea.totalNodo = el('span', { clase: 'linea__total', texto: pesos(linea.cant * Number(p.precio)) });
+                    lado.append(quitarBtn, linea.totalNodo);
+                    if (item.cantidad > max) pedir(`/api/cart/${item.carrito_id}`, { method: 'PUT', body: { cantidad: max } }).catch(() => {});
+                } else {
+                    const sinTalla = p && p.estado !== 'inactivo' && item.talla && stockDeTalla(p, item.talla) < 1;
+                    cuerpo.append(el('span', { clase: 'linea__aviso', texto: sinTalla ? `La talla ${item.talla} se agotó: quita la prenda y elige otra talla` : 'Ya no está disponible' }));
+                    lado.append(quitarBtn);
+                }
+
+                linea.nodo = el('article', { clase: `linea${disponible ? '' : ' agotada'}` },
+                    el('div', { clase: 'linea__foto' }, foto), cuerpo, lado);
+                return linea;
+            }
+
+            function pintarVacio() {
+                resumenRefs = null;
+                raiz.replaceChildren(el('div', { clase: 'vacio' },
+                    iconoBolsa(),
+                    el('h3', { texto: 'Tu carrito está vacío' }),
+                    el('p', { texto: 'Aún no has añadido ninguna prenda. Mira lo nuevo de la tienda.' }),
+                    el('a', { clase: 'btn', href: '/shopCliente', texto: 'Ir a la tienda' })));
+            }
+
+            async function finalizar() {
+                const activas = vigentes();
+                if (!activas.length) return;
+                const { value: direccion, isConfirmed } = await Swal.fire({
+                    title: 'Finalizar compra',
+                    text: `Total a pagar: ${pesos(totalPesos())}. El pago se confirma con la tienda.`,
+                    input: 'textarea',
+                    inputLabel: 'Dirección de envío',
+                    inputPlaceholder: 'Calle, número, barrio y ciudad',
+                    inputAttributes: { 'aria-label': 'Dirección de envío' },
+                    inputValidator: (valor) => (!valor || valor.trim().length < 8 ? 'Escribe una dirección de envío completa' : undefined),
+                    showCancelButton: true,
+                    confirmButtonText: 'Confirmar pedido',
+                    cancelButtonText: 'Seguir comprando',
+                    confirmButtonColor: '#D6266F'
+                });
+                if (!isConfirmed) return;
+
+                resumenRefs.boton.disabled = true;
+                try {
+                    const orden = await pedir('/api/order', {
+                        method: 'POST',
+                        body: { clave: claveCompra, direccion_envio: direccion.trim(), detalles: activas.map((l) => ({ producto_id: l.item.producto_id, cantidad: l.cant, talla: l.item.talla || undefined, color: l.item.color || undefined })) }
+                    });
+                    await fetch('/api/payment', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ orden_id: orden.orden_id, metodo_pago: 'Por confirmar' })
+                    });
+                    await Promise.all(activas.map((l) => fetch(`/api/cart/${l.item.carrito_id}`, { method: 'DELETE' })));
+                    await Swal.fire({
+                        icon: 'success',
+                        title: '¡Pedido recibido!',
+                        text: `Tu código de pedido es ${orden.codigo_orden}.`,
+                        confirmButtonText: 'Ver mis pedidos',
+                        confirmButtonColor: '#D6266F'
+                    });
+                    window.location.href = '/ordersCliente';
+                } catch (error) {
+                    resumenRefs.boton.disabled = false;
+                    Swal.fire({ icon: 'error', title: 'No se pudo completar la compra', text: error.message, confirmButtonColor: '#D6266F' });
+                }
+            }
+
+            function pintar(items) {
+                lineas = items.map(crearLinea);
+                if (!lineas.length) { pintarVacio(); return; }
+                const refs = {
+                    prendas: el('strong'),
+                    total: el('strong'),
+                    boton: el('button', { clase: 'btn', type: 'button', texto: 'Finalizar compra', onclick: finalizar })
+                };
+                resumenRefs = refs;
+                const resumen = el('aside', { clase: 'resumen', 'aria-label': 'Resumen del pedido' },
+                    el('h3', { texto: 'Resumen del pedido' }),
+                    el('div', { clase: 'resumen__fila' }, el('span', { texto: 'Prendas' }), refs.prendas),
+                    el('div', { clase: 'resumen__fila total' }, el('span', { texto: 'Total' }), refs.total),
+                    refs.boton,
+                    el('a', { clase: 'resumen__seguir', href: '/shopCliente', texto: 'Seguir comprando' }));
+                raiz.replaceChildren(el('div', { clase: 'carrito' },
+                    el('div', { clase: 'carrito__lista' }, lineas.map((l) => l.nodo)),
+                    resumen));
+                pintarResumen();
+            }
+
+            async function iniciar() {
+                if (!clienteId) { pintarVacio(); return; }
+                try {
+                    const [items, productos] = await Promise.all([
+                        pedir(`/api/cart/cliente/${clienteId}`),
+                        pedir('/api/product').catch(() => [])
+                    ]);
+                    for (const pr of productos || []) if (pr.Categoria) categorias[pr.categoria_id] = pr.Categoria.nombre_categoria;
+                    pintar(items);
+                    contadores();
+                } catch (e) {
+                    raiz.replaceChildren(el('p', { clase: 'cargando', texto: 'No pudimos cargar tu carrito. Intenta de nuevo en un momento.' }));
+                    aviso(e.message, 'error');
+                }
+            }
+
+            iniciar();
+        })();
+    </script>
+    <script src="/js/cabecera.js"></script>
+</body>
+</html>

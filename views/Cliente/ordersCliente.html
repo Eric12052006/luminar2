@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-straight/css/uicons-regular-straight.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+    <link rel="stylesheet" href="css/style.css">
+    <title>Mis Pedidos - LUMINAR</title>
+    <style>
+        .pedidos { background: #fff; border: 1px solid #F0DBE4; border-radius: 16px; box-shadow: 0 2px 10px rgba(168, 26, 85, .05); overflow-x: auto; margin-top: 2rem; }
+        .pedidos table { width: 100%; min-width: 720px; border-collapse: collapse; }
+        .pedidos th { text-align: left; padding: 1rem 1.1rem; background: #FDEEF4; color: #A81A55; font-size: .82rem; text-transform: uppercase; letter-spacing: .05em; }
+        .pedidos td { padding: 1rem 1.1rem; border-top: 1px solid #F0DBE4; color: #2B1B24; vertical-align: middle; }
+        .pedidos td.prendas { max-width: 280px; color: #7A6571; }
+        .pedidos td.monto { font-weight: 700; white-space: nowrap; }
+        .insignia { display: inline-block; padding: .25rem .8rem; border-radius: 99px; font-size: .82rem; font-weight: 700; text-transform: capitalize; white-space: nowrap; }
+        .plazo { display: block; margin-top: .25rem; color: #8A5A00; font-size: .78rem; }
+        .insignia.pendiente { background: #FFF3D6; color: #8A5A00; }
+        .insignia.ok { background: #DDF3E4; color: #1B6B3A; }
+        .insignia.cancelada { background: #FBE1DE; color: #A32A1F; }
+        .insignia.otro { background: #F0DBE4; color: #A81A55; }
+        .acciones { display: flex; flex-wrap: wrap; gap: .5rem; }
+        .acciones .btn, .vacio .btn { height: auto; line-height: 1.2; padding: .6rem 1.1rem; font-size: .88rem; white-space: nowrap; }
+        .btn.btn--borde { background: #fff; color: #D6266F; border: 1.5px solid #D6266F; }
+        .btn.btn--borde:hover { background: #FDEEF4; color: #A81A55; border-color: #A81A55; }
+        .btn:disabled { opacity: .55; cursor: not-allowed; }
+        .btn:focus-visible, .modal .close:focus-visible, .vacio a:focus-visible { outline: 2px solid #D6266F; outline-offset: 3px; }
+        .vacio { text-align: center; padding: 3.5rem 1.5rem; margin-top: 2rem; background: #FDEEF4; border: 1px dashed #D6266F; border-radius: 16px; display: grid; gap: 1rem; justify-items: center; }
+        .vacio h3 { margin: 0; color: #2B1B24; }
+        .vacio p { margin: 0; color: #7A6571; }
+        .cargando { text-align: center; color: #7A6571; padding: 3rem 0; }
+        #orderDetailsModal h3 { margin: 0 0 1rem; color: #2B1B24; }
+        #orderDetailsModal .modal-content { overflow-x: auto; }
+        #orderDetailsModal table { width: 100%; border-collapse: collapse; }
+        #orderDetailsModal th { text-align: left; padding: .7rem; background: #FDEEF4; color: #A81A55; font-size: .8rem; }
+        #orderDetailsModal td { padding: .7rem; border-top: 1px solid #F0DBE4; }
+        #orderDetailsModal .close { background: none; border: 0; color: #7A6571; line-height: 1; padding: .2rem .5rem; }
+        #orderDetailsModal .close:hover { color: #D6266F; }
+            [hidden] { display: none !important; }
+    </style>
+    <link rel="stylesheet" href="/css/cabecera.css">
+</head>
+
+<body>
+    <!--== HEADER ==-->
+    <header class="header">
+        <div class="header__top">
+            <div class="header__container container">
+                <div class="header__contact">
+                    <span>luminaropa@gmail.com</span>
+                    <span>+57 3134717406</span>
+                </div>
+                <p class="header__alert-news">LUMINAR</p>
+                <a href="/" class="header__top-action" data-cerrar-sesion>
+                    Cierre de sesión
+                </a>
+            </div>
+        </div>
+
+        <nav class="nav container">
+            <a href="/indexCliente" class="nav__logo">
+                <img src="assets/img/Logo-Luminar.svg" alt="Logo Luminar" class="nav__logo-img">
+            </a>
+
+            <div class="nav__menu" id="nav__menu">
+                <ul class="nav__list">
+                    <li class="nav__item"><a href="/indexCliente" class="nav__link active-link">INICIO</a></li>
+                    <li class="nav__item"><a href="/shopCliente" class="nav__link">Tienda</a></li>
+                    <li class="nav__item"><a href="/editarperfilCliente" class="nav__link">Mi cuenta</a></li>
+                    <li class="nav__item"><a href="/ordersCliente" class="nav__link">Pedidos</a></li>
+                </ul>
+
+                <div class="header_search">
+                    <input type="text" placeholder="Buscar productos..." class="form__input">
+                </div>
+            </div>
+
+            <div class="header__user-actions">
+                <a href="/whishlistCliente" class="header__action-btn">
+                    <img src="assets/img/icon-heart.svg" alt="Lista de Deseos">
+                    <span class="count">0</span>
+                </a>
+                <a href="/cartCliente" class="header__action-btn">
+                    <img src="assets/img/icon-cart.svg" alt="Carrito">
+                    <span class="count">0</span>
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <!--=== ORDERS ===-->
+    <main class="main section--lg">
+        <div class="container">
+            <h2 class="section__title">Mis Pedidos</h2>
+
+            <div id="loading" class="cargando"><p>Cargando pedidos...</p></div>
+
+            <div id="vacio" class="vacio" hidden>
+                <h3>Aún no tienes pedidos</h3>
+                <p>Cuando compres algo, lo verás aquí con su estado.</p>
+                <a class="btn" href="/shopCliente">Ir a la tienda</a>
+            </div>
+
+            <div class="pedidos" id="pedidos" hidden>
+                <table id="ordersTable">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Prendas</th>
+                            <th>Fecha</th>
+                            <th>Total</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ordersBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Order Details Modal -->
+    <div id="orderDetailsModal" class="modal" role="dialog" aria-modal="true" aria-label="Detalles del pedido">
+        <div class="modal-content">
+            <button type="button" class="close" aria-label="Cerrar" id="cerrarDetalle">&times;</button>
+            <h3>Detalles del Pedido</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Producto</th>
+                        <th>Talla y color</th>
+                        <th>Cantidad</th>
+                        <th>Precio Unitario</th>
+                        <th>Total</th>
+                    </tr>
+                </thead>
+                <tbody id="orderDetailsBody">
+                    <!-- Order details will be dynamically loaded here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!--=== FOOTER ===-->
+    <footer class="footer"></footer>
+
+    <style>
+        /* En pantallas angostas cada pedido es una tarjeta: nada queda fuera de la vista. */
+        @media (max-width: 640px) {
+            #ordersTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+            #ordersTable, #ordersTable tbody, #ordersTable tr, #ordersTable td { display: block; width: 100%; min-width: 0 !important; box-sizing: border-box; }
+            #ordersTable tr { border: 1px solid #f0c9d9; border-radius: 12px; padding: .5rem .85rem; margin-bottom: .85rem; background: #fff; }
+            #ordersTable td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border: 0; padding: .4rem 0; text-align: right; }
+            #ordersTable td::before { content: attr(data-label); font-weight: 600; color: #6b4b5c; text-align: left; flex: none; }
+            #ordersTable td.prendas { align-items: flex-start; }
+            #ordersTable td .acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+        }
+    </style>
+
+    <!-- SWIPER JS -->
+    <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+
+    <!-- SWEETALERT2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <!-- MAIN JS -->
+    <script src="./assets/js/main.js"></script>
+
+    <!-- Orders Functionality Script -->
+    <script src="/js/sesion.js"></script>
+    <script src="/js/tienda-ui.js"></script>
+    <script>
+        (function () {
+            const { el, aviso, pedir, contadores, pesos } = window.Tienda;
+            const cuerpo = document.getElementById('ordersBody');
+            const modal = document.getElementById('orderDetailsModal');
+
+            // Un pedido pendiente sin pago se cancela solo al cumplirse su plazo: se avisa cuándo.
+            function limite(o) {
+                if (String(o.estado).toLowerCase() !== 'pendiente' || !o.vence_en) return null;
+                const f = new Date(o.vence_en);
+                if (isNaN(f)) return null;
+                const texto = f.toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+                return el('small', { clase: 'plazo', texto: `Paga antes del ${texto} o se cancela` });
+            }
+
+            function insignia(estado) {
+                const e = String(estado || '').toLowerCase();
+                const clase = e === 'pendiente' ? 'pendiente' : (e === 'confirmada' || e === 'entregada') ? 'ok' : e === 'cancelada' ? 'cancelada' : 'otro';
+                return el('span', { clase: `insignia ${clase}`, texto: e || 'sin estado' });
+            }
+
+            function fechaLegible(valor) {
+                const f = new Date(valor);
+                return isNaN(f) ? '' : f.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+            }
+
+            function abrirDetalle() { modal.classList.add('open'); document.getElementById('cerrarDetalle').focus(); }
+            function cerrarDetalle() { modal.classList.remove('open'); }
+            document.getElementById('cerrarDetalle').addEventListener('click', cerrarDetalle);
+            modal.addEventListener('click', (ev) => { if (ev.target === modal) cerrarDetalle(); });
+            document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') cerrarDetalle(); });
+
+            async function verDetalle(ordenId) {
+                const cuerpoDetalle = document.getElementById('orderDetailsBody');
+                abrirDetalle();
+                cuerpoDetalle.replaceChildren(el('tr', null, el('td', { colspan: 5, texto: 'Cargando...' })));
+                try {
+                    const detalles = await pedir(`/api/orderDetail/orden/${ordenId}`);
+                    cuerpoDetalle.replaceChildren(...detalles.map((d) => el('tr', null,
+                        el('td', { texto: d.Producto ? d.Producto.nombre_producto : 'Prenda eliminada' }),
+                        el('td', { texto: [d.talla, d.color].filter(Boolean).join(' · ') || '—' }),
+                        el('td', { texto: d.cantidad }),
+                        el('td', { texto: pesos(d.precio_unitario != null ? d.precio_unitario : d.Producto && d.Producto.precio) }),
+                        el('td', { texto: pesos(d.total != null ? d.total : d.cantidad * (d.Producto ? d.Producto.precio : 0)) }))));
+                } catch (e) {
+                    cerrarDetalle();
+                    aviso('No pudimos cargar el detalle del pedido', 'error');
+                }
+            }
+
+            async function reordenar(ordenId, boton) {
+                boton.disabled = true;
+                try {
+                    const r = await pedir(`/api/order/${ordenId}/reorder`, { method: 'POST' });
+                    const n = r.unidades != null ? r.unidades : r.cantidad || 0;
+                    if (n > 0) aviso(`Añadimos ${n} ${n === 1 ? 'prenda' : 'prendas'} a tu carrito`, 'ok', { url: '/cartCliente', texto: 'Ver carrito' });
+                    for (const nombre of r.sinStock || []) aviso(`${nombre} no tiene stock suficiente y no se añadió`, 'error');
+                    if (n === 0 && !(r.sinStock || []).length) aviso('Este pedido no tenía prendas para añadir', 'info');
+                    contadores();
+                } catch (e) {
+                    aviso(e.message || 'No pudimos reordenar este pedido', 'error');
+                } finally {
+                    boton.disabled = false;
+                }
+            }
+
+            function fila(o) {
+                const nombres = (o.Detalles || []).map((d) => (d.Producto ? d.Producto.nombre_producto : 'Prenda eliminada')).join(', ');
+                const verBtn = el('button', { clase: 'btn btn--borde', type: 'button', texto: 'Ver detalles', onclick: () => verDetalle(o.orden_id) });
+                const reBtn = el('button', { clase: 'btn', type: 'button', texto: 'Reordenar', onclick: () => reordenar(o.orden_id, reBtn) });
+                return el('tr', null,
+                    el('td', { 'data-label': 'Pedido', texto: `#${o.orden_id}` }),
+                    el('td', { 'data-label': 'Prendas', clase: 'prendas', texto: nombres }),
+                    el('td', { 'data-label': 'Fecha', texto: fechaLegible(o.fecha_orden) }),
+                    el('td', { 'data-label': 'Total', clase: 'monto', texto: pesos(o.total) }),
+                    el('td', { 'data-label': 'Estado' }, insignia(o.estado), limite(o)),
+                    el('td', { 'data-label': 'Acciones' }, el('div', { clase: 'acciones' }, verBtn, reBtn)));
+            }
+
+            async function cargar() {
+                const carga = document.getElementById('loading');
+                try {
+                    const ordenes = await pedir('/api/order');
+                    carga.hidden = true;
+                    ordenes.sort((a, b) => new Date(b.fecha_orden) - new Date(a.fecha_orden));
+                    if (!ordenes.length) { document.getElementById('vacio').hidden = false; return; }
+                    cuerpo.replaceChildren(...ordenes.map(fila));
+                    document.getElementById('pedidos').hidden = false;
+                } catch (e) {
+                    carga.textContent = 'No pudimos cargar tus pedidos. Intenta de nuevo en un momento.';
+                    aviso('No pudimos cargar tus pedidos', 'error');
+                }
+            }
+
+            contadores();
+            cargar();
+        })();
+    </script>
+    <script src="/js/cabecera.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" role="img" aria-label="blazer #c2385a">
+<defs><linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdeef3"/><stop offset="1" stop-color="#f7d3e0"/></linearGradient>
+<linearGradient id="tela" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c2385a"/><stop offset="1" stop-color="#ab314f"/></linearGradient></defs>
+<rect width="400" height="520" fill="url(#fondo)"/>
+<ellipse cx="200" cy="486" rx="120" ry="12" fill="#c46b8b" opacity="0.18"/>
+<path d="M200 70 L200 92 M200 92 L120 125 Q200 112 280 125 Z" fill="none" stroke="#b08a3e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="200" cy="64" r="8" fill="none" stroke="#b08a3e" stroke-width="5"/>
+<g fill="url(#tela)" stroke="#8c2841" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><path d="M140 125 L200 160 L260 125 L340 170 L322 340 L270 335 L270 420 L130 420 L130 335 L78 340 L60 170 Z"/><path d="M200 160 L168 250 L200 420 M200 160 L232 250 L200 420" fill="none"/><circle cx="205" cy="300" r="5"/><circle cx="205" cy="345" r="5"/></g>
+</svg>

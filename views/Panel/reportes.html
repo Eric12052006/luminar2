@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reportes | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="panel" data-pagina="reportes" data-titulo="Reportes" data-subtitulo="Ventas, prendas y clientes del periodo que elijas">
+  <main id="contenido">
+    <div class="herramientas">
+      <div class="filtro"><label for="desde">Desde (fecha)</label><input class="entrada" type="date" id="desde"></div>
+      <div class="filtro"><label for="hasta">Hasta (fecha)</label><input class="entrada" type="date" id="hasta"></div>
+      <button class="btn sec" type="button" id="aplicar">Aplicar</button>
+      <button class="btn espacio" type="button" id="descargar">Descargar CSV</button>
+    </div>
+
+    <section class="rejilla" aria-label="Cifras del periodo">
+      <article class="tarjeta"><span>Ventas totales</span><p class="cifra" id="cVentas">—</p><span class="cifra-nota">Sin pedidos cancelados</span></article>
+      <article class="tarjeta"><span>Pedidos</span><p class="cifra" id="cPedidos">—</p><span class="cifra-nota" id="nPedidos">&nbsp;</span></article>
+      <article class="tarjeta"><span>Ticket promedio</span><p class="cifra" id="cTicket">—</p><span class="cifra-nota">Venta media por pedido</span></article>
+      <article class="tarjeta"><span>Unidades vendidas</span><p class="cifra" id="cUnidades">—</p><span class="cifra-nota">Prendas en total</span></article>
+    </section>
+
+    <section class="rejilla doble">
+      <article class="tarjeta"><h2>Ventas por mes</h2><div class="grafico" id="gMes"></div></article>
+      <article class="tarjeta"><h2>Pedidos por estado</h2><div class="grafico" id="gEstado"></div></article>
+      <article class="tarjeta"><h2>Prendas más vendidas</h2><div class="grafico" id="gPrendas"></div></article>
+      <article class="tarjeta"><h2>Ventas por método de pago</h2><div class="grafico" id="gPago"></div></article>
+      <article class="tarjeta"><h2>Clientes nuevos por mes</h2><div class="grafico" id="gClientes"></div></article>
+    </section>
+
+    <section>
+      <div class="herramientas cabeza-seccion">
+        <h2 class="titulo-seccion">Prendas con poco stock (5 o menos)</h2>
+        <a class="btn sec sm espacio" href="/panel/productos">Ver productos</a>
+      </div>
+      <div class="tabla-caja">
+        <table class="tabla">
+          <thead><tr><th>Prenda</th><th>Talla</th><th class="num">En stock</th><th>Estado</th></tr></thead>
+          <tbody id="cuerpoStock"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (async function () {
+      const { el, pedir, pesos, insignia, filaVacia, aviso } = Panel;
+      const $ = (id) => document.getElementById(id);
+      const COLORES = ['#D6266F', '#E58FB4', '#B8913A', '#7A6571'];
+      const colores = (n) => Array.from({ length: n }, (_, i) => COLORES[i % COLORES.length]);
+      const graficos = {};
+      let ordenes = [], pagos = [], clientes = [], productos = [];
+
+      const aISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const claveMes = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const etiquetaMes = (d) => d.toLocaleDateString('es-CO', { month: 'short', year: '2-digit' });
+      const fechaDe = (o) => new Date(o.fecha_orden);
+
+      // Dibuja un gráfico o, si no hay datos, un mensaje en su lugar.
+      function dibujar(id, hayDatos, mensajeVacio, config) {
+        const caja = $(id);
+        if (graficos[id]) { graficos[id].destroy(); delete graficos[id]; }
+        if (!hayDatos) { caja.replaceChildren(el('p', { clase: 'cifra-nota', texto: mensajeVacio })); return; }
+        const lienzo = el('canvas');
+        caja.replaceChildren(lienzo);
+        graficos[id] = new Chart(lienzo, config);
+      }
+      const sinLeyenda = { legend: { display: false } };
+      const ejes = { y: { beginAtZero: true, ticks: { precision: 0 } } };
+
+      function rango() {
+        const desde = $('desde').value ? new Date(`${$('desde').value}T00:00:00`) : null;
+        const hasta = $('hasta').value ? new Date(`${$('hasta').value}T23:59:59`) : null;
+        return { desde, hasta };
+      }
+      const enRango = (fecha, { desde, hasta }) => {
+        const t = new Date(fecha);
+        if (Number.isNaN(t.getTime())) return false;
+        return (!desde || t >= desde) && (!hasta || t <= hasta);
+      };
+
+      // Lista de meses entre dos fechas (máximo 60 para no desbordar el gráfico).
+      function mesesDelRango(desde, hasta, fallas) {
+        const inicio = desde || (fallas.length ? new Date(Math.min(...fallas)) : new Date());
+        const fin = hasta || new Date();
+        const lista = [];
+        let f = new Date(inicio.getFullYear(), inicio.getMonth(), 1);
+        while (f <= fin && lista.length < 60) { lista.push({ clave: claveMes(f), etiqueta: etiquetaMes(f), valor: 0 }); f = new Date(f.getFullYear(), f.getMonth() + 1, 1); }
+        return lista;
+      }
+
+      function filtradas() {
+        const r = rango();
+        const delPeriodo = ordenes.filter((o) => enRango(o.fecha_orden, r));
+        return { r, delPeriodo, validas: delPeriodo.filter((o) => o.estado !== 'cancelada') };
+      }
+
+      function pintar() {
+        const { r, delPeriodo, validas } = filtradas();
+        const total = validas.reduce((s, o) => s + Number(o.total), 0);
+        const unidadesTotal = validas.reduce((s, o) => s + (o.Detalles || []).reduce((a, d) => a + (d.cantidad || 0), 0), 0);
+        $('cVentas').textContent = pesos(total);
+        $('cPedidos').textContent = validas.length;
+        $('nPedidos').textContent = delPeriodo.length - validas.length ? `${delPeriodo.length - validas.length} cancelado(s) no se cuentan` : 'Ninguno cancelado';
+        $('cTicket').textContent = validas.length ? pesos(total / validas.length) : '—';
+        $('cUnidades').textContent = unidadesTotal;
+
+        // Ventas por mes
+        const meses = mesesDelRango(r.desde, r.hasta, validas.map((o) => fechaDe(o).getTime()));
+        for (const o of validas) { const m = meses.find((x) => x.clave === claveMes(fechaDe(o))); if (m) m.valor += Number(o.total); }
+        dibujar('gMes', validas.length > 0, 'No hay ventas en estas fechas.', {
+          type: 'line',
+          data: { labels: meses.map((m) => m.etiqueta), datasets: [{ data: meses.map((m) => m.valor), borderColor: COLORES[0], backgroundColor: 'rgba(214,38,111,.1)', fill: true, tension: .3 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { ...sinLeyenda, tooltip: { callbacks: { label: (c) => pesos(c.parsed.y) } } }, scales: { y: { beginAtZero: true, ticks: { callback: (v) => pesos(v) } } } },
+        });
+
+        // Pedidos por estado (incluye cancelados, para verlos)
+        const porEstado = new Map();
+        for (const o of delPeriodo) porEstado.set(o.estado || 'sin estado', (porEstado.get(o.estado || 'sin estado') || 0) + 1);
+        const estados = [...porEstado];
+        dibujar('gEstado', estados.length > 0, 'No hay pedidos en estas fechas.', {
+          type: 'doughnut',
+          data: { labels: estados.map((e) => e[0]), datasets: [{ data: estados.map((e) => e[1]), backgroundColor: colores(estados.length) }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } },
+        });
+
+        // Prendas más vendidas (por unidades)
+        const unidades = new Map();
+        for (const o of validas) for (const d of o.Detalles || []) {
+          const n = d.Producto && d.Producto.nombre_producto;
+          if (n) unidades.set(n, (unidades.get(n) || 0) + (d.cantidad || 0));
+        }
+        const top = [...unidades].sort((a, b) => b[1] - a[1]).slice(0, 8);
+        dibujar('gPrendas', top.length > 0, 'No se vendieron prendas en estas fechas.', {
+          type: 'bar',
+          data: { labels: top.map((t) => t[0]), datasets: [{ data: top.map((t) => t[1]), backgroundColor: COLORES[0], borderRadius: 6 }] },
+          options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y', plugins: sinLeyenda, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } },
+        });
+
+        // Ventas por método de pago (pagos de pedidos válidos del periodo; sin pagos fallidos ni reembolsados)
+        const idsValidos = new Set(validas.map((o) => o.orden_id));
+        const porMetodo = new Map();
+        for (const p of pagos) {
+          if (!idsValidos.has(p.orden_id) || ['fallido', 'reembolsado'].includes(p.estado_pago)) continue;
+          const m = (p.metodo_pago || '').trim() || 'Sin método';
+          porMetodo.set(m, (porMetodo.get(m) || 0) + Number(p.monto));
+        }
+        const metodos = [...porMetodo].sort((a, b) => b[1] - a[1]);
+        dibujar('gPago', metodos.length > 0, 'No hay pagos registrados en estas fechas.', {
+          type: 'bar',
+          data: { labels: metodos.map((m) => m[0]), datasets: [{ data: metodos.map((m) => m[1]), backgroundColor: colores(metodos.length), borderRadius: 6 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { ...sinLeyenda, tooltip: { callbacks: { label: (c) => pesos(c.parsed.y) } } }, scales: { y: { beginAtZero: true, ticks: { callback: (v) => pesos(v) } } } },
+        });
+
+        // Clientes nuevos por mes
+        const nuevos = clientes.filter((c) => enRango(c.fecha_registro, r));
+        const mesesC = mesesDelRango(r.desde, r.hasta, nuevos.map((c) => new Date(c.fecha_registro).getTime()));
+        for (const c of nuevos) { const m = mesesC.find((x) => x.clave === claveMes(new Date(c.fecha_registro))); if (m) m.valor += 1; }
+        dibujar('gClientes', nuevos.length > 0, 'No se registraron clientes en estas fechas.', {
+          type: 'bar',
+          data: { labels: mesesC.map((m) => m.etiqueta), datasets: [{ data: mesesC.map((m) => m.valor), backgroundColor: COLORES[1], borderRadius: 6 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: sinLeyenda, scales: ejes },
+        });
+      }
+
+      function pintarStock() {
+        const bajos = productos.filter((p) => p.estado !== 'inactivo' && (p.cantidad_stock || 0) <= 5).sort((a, b) => (a.cantidad_stock || 0) - (b.cantidad_stock || 0));
+        const cuerpo = $('cuerpoStock');
+        if (!bajos.length) return filaVacia(cuerpo, 4, 'Ninguna prenda está por agotarse.');
+        cuerpo.replaceChildren(...bajos.map((p) => el('tr', {},
+          el('td', { texto: p.nombre_producto }),
+          el('td', { texto: p.talla || '—' }),
+          el('td', { clase: 'num', texto: p.cantidad_stock || 0 }),
+          el('td', {}, insignia(p.estado)))));
+      }
+
+      // CSV seguro: comillas dobles escapadas y texto que empieza con = + - @ neutralizado para hojas de cálculo.
+      const celda = (v) => {
+        let t = String(v == null ? '' : v);
+        if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+        return `"${t.replace(/"/g, '""')}"`;
+      };
+      function descargar() {
+        const { delPeriodo } = filtradas();
+        if (!delPeriodo.length) { aviso('No hay ventas en estas fechas para descargar.', 'error'); return; }
+        const metodoDe = new Map();
+        for (const p of pagos) metodoDe.set(p.orden_id, p.metodo_pago || '');
+        const filas = [['Pedido', 'Fecha', 'Cliente', 'Estado', 'Prendas', 'Método de pago', 'Total']];
+        for (const o of [...delPeriodo].sort((a, b) => fechaDe(a) - fechaDe(b))) {
+          filas.push([o.codigo_orden, aISO(fechaDe(o)), o.Client ? `${o.Client.nombre} ${o.Client.apellido}` : '',
+            o.estado, (o.Detalles || []).reduce((a, d) => a + (d.cantidad || 0), 0), metodoDe.get(o.orden_id) || '', Number(o.total)]);
+        }
+        const csv = '﻿' + filas.map((f) => f.map(celda).join(';')).join('\r\n');
+        const enlace = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: `ventas-${$('desde').value || 'inicio'}_${$('hasta').value || 'hoy'}.csv` });
+        document.body.append(enlace);
+        enlace.click();
+        enlace.remove();
+        URL.revokeObjectURL(enlace.href);
+      }
+
+      const hoy = new Date();
+      $('hasta').value = aISO(hoy);
+      $('desde').value = aISO(new Date(hoy.getFullYear(), hoy.getMonth() - 11, 1));
+      $('aplicar').addEventListener('click', () => {
+        if ($('desde').value && $('hasta').value && $('desde').value > $('hasta').value) { aviso('La fecha "Desde" no puede ser posterior a "Hasta".', 'error'); return; }
+        pintar();
+      });
+      $('descargar').addEventListener('click', descargar);
+
+      try {
+        [ordenes, pagos, clientes, productos] = await Promise.all([pedir('/api/order'), pedir('/api/payment'), pedir('/api/client'), pedir('/api/product')]);
+        pintar();
+        pintarStock();
+      } catch (error) {
+        aviso('No se pudieron cargar los datos. Recarga la página.', 'error');
+      }
+    })();
+  </script>
+</body>
+</html>

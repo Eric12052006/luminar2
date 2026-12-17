@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Política de privacidad - Luminar</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="/css/logo.css">
+    <link rel="stylesheet" href="/css/politicas.css">
+</head>
+<body>
+    <header class="politicas__cabecera">
+        <a href="/" class="marca" id="marca" aria-label="Luminar, ir al inicio"></a>
+    </header>
+
+    <main class="politicas">
+        <h1>Política de privacidad</h1>
+        <p class="politicas__fecha">Última actualización: 15 de diciembre de 2026</p>
+
+        <nav class="politicas__indice" aria-label="Contenido de la política">
+            <strong>Contenido</strong>
+            <ol>
+                <li><a href="#introduccion">Introducción</a></li>
+                <li><a href="#datos">Datos que recogemos</a></li>
+                <li><a href="#uso">Para qué usamos tus datos</a></li>
+                <li><a href="#compartir">Con quién los compartimos</a></li>
+                <li><a href="#conservacion">Cuánto tiempo los guardamos</a></li>
+                <li><a href="#derechos">Tus derechos</a></li>
+                <li><a href="#seguridad">Seguridad</a></li>
+                <li><a href="#cambios">Cambios en esta política</a></li>
+                <li><a href="#contacto">Contacto</a></li>
+            </ol>
+        </nav>
+
+        <h2 id="introduccion">1. Introducción</h2>
+        <p>En Luminar cuidamos tus datos personales. Esta política explica qué datos recogemos cuando creas una cuenta o haces un pedido, para qué los usamos y cómo puedes ejercer tus derechos. La responsable del tratamiento de los datos es la tienda Luminar. Razón social, NIT y dirección legal: [completar por la tienda].</p>
+
+        <h2 id="datos">2. Datos que recogemos</h2>
+        <ul>
+            <li>Nombre y apellido.</li>
+            <li>Correo electrónico.</li>
+            <li>Teléfono.</li>
+            <li>Dirección de entrega.</li>
+            <li>Historial de pedidos.</li>
+            <li>Tu contraseña, que guardamos cifrada.</li>
+        </ul>
+
+        <h2 id="uso">3. Para qué usamos tus datos</h2>
+        <ul>
+            <li>Crear y administrar tu cuenta.</li>
+            <li>Procesar, cobrar y entregar tus pedidos.</li>
+            <li>Comunicarnos contigo sobre tu cuenta o tus pedidos, y ayudarte a recuperar tu contraseña.</li>
+            <li>Atender tus consultas, cambios y devoluciones.</li>
+        </ul>
+
+        <h2 id="compartir">4. Con quién los compartimos</h2>
+        <p>No vendemos tus datos. Solo los compartimos con quienes sean necesarios para entregar tus pedidos y cobrarlos, por ejemplo la empresa de envíos y el medio de pago, y con las autoridades cuando la ley lo exija.</p>
+
+        <h2 id="conservacion">5. Cuánto tiempo los guardamos</h2>
+        <p>Guardamos tus datos mientras tengas una cuenta activa y durante el tiempo que la ley nos obligue a conservar la información de las ventas. Cuando ya no sean necesarios, los eliminamos o los dejamos sin posibilidad de identificarte.</p>
+
+        <h2 id="derechos">6. Tus derechos</h2>
+        <p>Según la Ley 1581 de 2012 de Colombia, como titular de los datos puedes:</p>
+        <ul>
+            <li>Conocer los datos que tenemos sobre ti.</li>
+            <li>Actualizarlos y rectificarlos.</li>
+            <li>Pedir que los suprimamos.</li>
+            <li>Revocar la autorización que nos diste para tratarlos.</li>
+        </ul>
+        <p>Para ejercer estos derechos escríbenos a <a href="mailto:luminaropa@gmail.com">luminaropa@gmail.com</a> o al teléfono <a href="tel:+573134717406">+57 3134717406</a>.</p>
+
+        <h2 id="seguridad">7. Seguridad</h2>
+        <p>Guardamos tu contraseña cifrada y tomamos medidas razonables para proteger tu información. Aun así, ningún sistema en Internet es totalmente seguro, por eso te recomendamos usar una contraseña propia y no compartirla.</p>
+
+        <h2 id="cambios">8. Cambios en esta política</h2>
+        <p>Podemos actualizar esta política. Cuando haya cambios importantes lo avisaremos en el sitio y cambiaremos la fecha de actualización que aparece arriba.</p>
+
+        <h2 id="contacto">9. Contacto</h2>
+        <p>Correo: <a href="mailto:luminaropa@gmail.com">luminaropa@gmail.com</a><br>
+        Teléfono: <a href="tel:+573134717406">+57 3134717406</a></p>
+
+        <p class="politicas__cruce">También puedes leer nuestras <a href="/politicas-de-uso">políticas de uso</a>.</p>
+
+        <p class="politicas__volver"><button type="button" class="boton-volver" id="volver">Volver</button></p>
+    </main>
+
+    <footer class="politicas__pie">
+        <p>Luminar · <a href="mailto:luminaropa@gmail.com">luminaropa@gmail.com</a> · +57 3134717406</p>
+    </footer>
+
+    <script src="/js/cabecera.js"></script>
+    <script>
+        if (window.LogoLuminar) document.getElementById('marca').append(window.LogoLuminar({ grande: true }));
+        document.getElementById('volver').addEventListener('click', function () {
+            if (window.history.length > 1) window.history.back();
+            else window.location.href = '/';
+        });
+    </script>
+</body>
+</html>

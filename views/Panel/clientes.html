@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clientes | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+</head>
+<body class="panel" data-pagina="clientes" data-titulo="Clientes" data-subtitulo="Personas que compran en la tienda y su historial">
+  <main id="contenido">
+    <section class="herramientas">
+      <div class="filtro"><label for="buscar">Buscar</label><input class="entrada" id="buscar" type="search" placeholder="Nombre o correo"></div>
+      <button class="btn espacio" type="button" id="btnNuevo">Nuevo cliente</button>
+    </section>
+
+    <div class="tabla-caja">
+      <table class="tabla">
+        <thead><tr><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Género</th><th>Registro</th><th class="num">Pedidos</th><th class="num">Total comprado</th><th></th></tr></thead>
+        <tbody id="cuerpo"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (async function () {
+      await Panel.listo;
+      const { el, pedir, pesos, filaVacia, aviso, confirmar, fecha } = Panel;
+      const $ = (id) => document.getElementById(id);
+      const GENEROS = { M: 'Masculino', F: 'Femenino', Otro: 'Otro' };
+      const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+      const TELEFONO = /^\+?[\d\s-]{7,15}$/;
+      let clientes = [];
+      let compras = new Map();
+
+      function dibujar() {
+        const texto = $('buscar').value.trim().toLowerCase();
+        const lista = clientes.filter((c) => !texto || `${c.nombre} ${c.apellido} ${c.correo_electronico}`.toLowerCase().includes(texto));
+        const cuerpo = $('cuerpo');
+        if (!clientes.length) return filaVacia(cuerpo, 8, 'Aún no hay clientes. Usa "Nuevo cliente" para registrar el primero.');
+        if (!lista.length) return filaVacia(cuerpo, 8, 'Ningún cliente coincide con la búsqueda.');
+        cuerpo.replaceChildren(...lista.map((c) => {
+          const compra = compras.get(c.cliente_id) || { pedidos: 0, total: 0 };
+          return el('tr', {},
+            el('td', { texto: `${c.nombre} ${c.apellido}` }),
+            el('td', { texto: c.correo_electronico }),
+            el('td', { texto: c.telefono || '—' }),
+            el('td', { texto: GENEROS[c.genero] || '—' }),
+            el('td', { texto: fecha(c.fecha_registro) }),
+            el('td', { clase: 'num', texto: compra.pedidos }),
+            el('td', { clase: 'num', texto: pesos(compra.total) }),
+            el('td', {}, el('div', { clase: 'acciones' },
+              Panel.tiene('clientes.editar') ? el('button', { clase: 'btn sec sm', type: 'button', texto: 'Editar', onclick: () => abrirFormulario(c) }) : null,
+              Panel.tiene('clientes.editar') ? el('button', { clase: 'btn peligro sm', type: 'button', texto: 'Eliminar', onclick: () => eliminar(c) }) : null)));
+        }));
+      }
+
+      async function cargar() {
+        try {
+          // El conteo de compras necesita poder ver ventas; sin ese permiso la lista sale sin esos datos.
+          const verVentas = Panel.tiene('ventas.ver') || Panel.tiene('reportes.ver');
+          const [lista, ordenes] = await Promise.all([pedir('/api/client'), verVentas ? pedir('/api/order') : []]);
+          clientes = lista;
+          compras = new Map();
+          for (const o of ordenes) {
+            if (o.estado === 'cancelada') continue;
+            const acc = compras.get(o.cliente_id) || { pedidos: 0, total: 0 };
+            acc.pedidos += 1;
+            acc.total += Number(o.total) || 0;
+            compras.set(o.cliente_id, acc);
+          }
+          dibujar();
+        } catch (error) {
+          aviso(error.message, 'error');
+          filaVacia($('cuerpo'), 8, 'No se pudieron cargar los clientes. Recarga la página.');
+        }
+      }
+
+      const campo = (etiqueta, control, ancho) =>
+        el('div', { clase: `campo${ancho ? ' ancho' : ''}` }, el('label', { for: control.id, texto: etiqueta }), control);
+
+      function abrirFormulario(c) {
+        const nuevo = !c;
+        const f = {
+          nombre: el('input', { id: 'c_nombre', type: 'text', maxlength: 100, value: nuevo ? '' : c.nombre }),
+          apellido: el('input', { id: 'c_apellido', type: 'text', maxlength: 100, value: nuevo ? '' : c.apellido }),
+          correo: el('input', { id: 'c_correo', type: 'email', maxlength: 100, value: nuevo ? '' : c.correo_electronico }),
+          telefono: el('input', { id: 'c_telefono', type: 'tel', maxlength: 15, value: nuevo ? '' : c.telefono || '' }),
+          genero: el('select', { id: 'c_genero' }, el('option', { value: '', texto: 'Sin indicar' }),
+            Object.entries(GENEROS).map(([v, t]) => el('option', { value: v, texto: t }))),
+          ciudad: el('input', { id: 'c_ciudad', type: 'text', maxlength: 100, value: nuevo ? '' : c.ciudad || '' }),
+          direccion: el('input', { id: 'c_direccion', type: 'text', value: nuevo ? '' : c.direccion || '' }),
+        };
+        f.genero.value = nuevo ? '' : c.genero || '';
+        const formulario = el('form', { id: 'formCliente', novalidate: true }, el('div', { clase: 'campos' },
+          campo('Nombre', f.nombre), campo('Apellido', f.apellido),
+          campo('Correo electrónico', f.correo, true),
+          campo('Teléfono', f.telefono), campo('Género', f.genero),
+          campo('Ciudad', f.ciudad), campo('Dirección', f.direccion)));
+        const guardar = el('button', { clase: 'btn', type: 'submit', form: 'formCliente', texto: nuevo ? 'Crear cliente' : 'Guardar cambios' });
+        const v = el('dialog', { clase: 'ventana' },
+          el('div', { clase: 'ventana__cabeza' }, el('h2', { texto: nuevo ? 'Nuevo cliente' : 'Editar cliente' }),
+            el('button', { clase: 'btn sec sm', type: 'button', 'aria-label': 'Cerrar', texto: 'Cerrar', onclick: () => v.close() })),
+          el('div', { clase: 'ventana__cuerpo' }, formulario),
+          el('div', { clase: 'ventana__pie' }, el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: () => v.close() }), guardar));
+        v.addEventListener('close', () => v.remove());
+        document.body.append(v);
+        v.showModal();
+
+        formulario.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const datos = {
+            nombre: f.nombre.value.trim(),
+            apellido: f.apellido.value.trim(),
+            correo_electronico: f.correo.value.trim(),
+            telefono: f.telefono.value.trim(),
+            ciudad: f.ciudad.value.trim(),
+            direccion: f.direccion.value.trim(),
+          };
+          if (!datos.nombre || !datos.apellido) return aviso('Escribe el nombre y el apellido.', 'error');
+          if (!CORREO.test(datos.correo_electronico)) return aviso('Escribe un correo electrónico válido.', 'error');
+          if (datos.telefono && !TELEFONO.test(datos.telefono)) return aviso('El teléfono debe tener entre 7 y 15 dígitos.', 'error');
+          const genero = f.genero.value || null;
+          guardar.disabled = true;
+          try {
+            if (nuevo) {
+              const creado = await pedir('/api/client', { method: 'POST', body: datos });
+              // El servidor ignora ciudad y género al crear; se completan con una edición.
+              if (genero || datos.ciudad) await pedir(`/api/client/${creado.cliente_id}`, { method: 'PUT', body: { ...datos, genero } });
+            } else {
+              await pedir(`/api/client/${c.cliente_id}`, { method: 'PUT', body: { ...datos, genero } });
+            }
+            aviso(nuevo ? 'Cliente creado.' : 'Cambios guardados.', 'ok');
+            v.close();
+            await cargar();
+          } catch (error) {
+            // El servidor responde de forma genérica cuando el correo ya existe.
+            aviso(error.message, 'error');
+            guardar.disabled = false;
+          }
+        });
+      }
+
+      async function eliminar(c) {
+        if (!(await confirmar(`¿Eliminar a ${c.nombre} ${c.apellido}? Esta acción no se puede deshacer.`, 'Eliminar cliente'))) return;
+        try {
+          await pedir(`/api/client/${c.cliente_id}`, { method: 'DELETE' });
+          aviso('Cliente eliminado.', 'ok');
+          await cargar();
+        } catch (error) {
+          aviso(error.message, 'error');
+        }
+      }
+
+      $('buscar').addEventListener('input', dibujar);
+      if (!Panel.tiene('clientes.editar')) $('btnNuevo').hidden = true;
+      $('btnNuevo').addEventListener('click', () => abrirFormulario(null));
+      cargar();
+    })();
+  </script>
+</body>
+</html>

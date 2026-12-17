@@ -1,0 +1,495 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap');
+
+:root {
+    --rosa: #D6266F;
+    --rosa-oscuro: #B01E5A;
+    --rosa-suave: #FDEEF4;
+    --ciruela: #2B1B24;
+    --texto-suave: #7A6571;
+    --borde: #F0DBE4;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: "Montserrat", sans-serif;
+}
+
+body {
+    background: linear-gradient(to right, #fdeef4, #f8d3e2);
+    color: var(--ciruela);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px 16px;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* Foco visible en todo */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+    outline: 3px solid var(--rosa);
+    outline-offset: 2px;
+}
+
+.marca {
+    display: inline-block;
+    margin-bottom: 20px;
+    text-decoration: none;
+    border-radius: 6px;
+}
+
+.container {
+    background-color: #fff;
+    border-radius: 30px;
+    box-shadow: 0 8px 25px rgba(43, 27, 36, 0.25);
+    position: relative;
+    overflow: hidden;
+    width: 1000px;
+    max-width: 100%;
+    min-height: 760px;
+    margin-bottom: 16px;
+}
+
+/* ---------- Formularios ---------- */
+.form-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 50%;
+    height: 100%;
+    overflow-y: auto;
+    transition: all 0.6s ease-in-out;
+}
+
+.sign-in {
+    z-index: 2;
+}
+
+.sign-up {
+    opacity: 0;
+    visibility: hidden;
+    z-index: 1;
+}
+
+.container.active .sign-in {
+    visibility: hidden;
+}
+
+.container.active .sign-up {
+    transform: translateX(100%);
+    opacity: 1;
+    visibility: visible;
+    z-index: 5;
+}
+
+.form-container form {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    padding: 24px 48px;
+    background: #fff;
+}
+
+form h1 {
+    font-size: 1.7rem;
+    font-weight: 700;
+    color: var(--ciruela);
+    margin-bottom: 4px;
+    text-align: center;
+}
+
+.ayuda {
+    font-size: 0.85rem;
+    color: var(--texto-suave);
+    margin-bottom: 8px;
+    text-align: center;
+}
+
+.social-icons {
+    margin: 12px 0 8px;
+}
+
+.social-icons a {
+    border: 1px solid var(--borde);
+    border-radius: 25%;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0 5px;
+    width: 42px;
+    height: 42px;
+    color: var(--ciruela);
+    text-decoration: none;
+    transition: all 0.3s ease;
+}
+
+.social-icons a:hover {
+    background-color: var(--rosa);
+    border-color: var(--rosa);
+    color: #fff;
+}
+
+/* ---------- Campos ---------- */
+.campo {
+    width: 100%;
+    margin: 5px 0;
+}
+
+.fila {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 10px;
+    width: 100%;
+}
+
+.campo input[type="text"],
+.campo input[type="email"],
+.campo input[type="tel"],
+.campo input[type="password"] {
+    width: 100%;
+    padding: 11px 14px;
+    font-size: 0.9rem;
+    color: var(--ciruela);
+    background: #fff;
+    border: 1px solid #d9b8c8;
+    border-radius: 8px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.campo input::placeholder {
+    color: var(--texto-suave);
+    opacity: 1;
+}
+
+.campo input:focus {
+    border-color: var(--rosa);
+    box-shadow: 0 0 0 3px rgba(214, 38, 111, 0.18);
+}
+
+.campo input[aria-invalid="true"] {
+    border-color: #b3261e;
+}
+
+.campo__error {
+    color: #b3261e;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    margin-top: 3px;
+}
+
+.password-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.password-wrapper input {
+    padding-right: 84px !important;
+}
+
+.toggle-password {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--rosa-oscuro);
+    cursor: pointer;
+}
+
+.toggle-password:hover {
+    background: var(--rosa-suave);
+}
+
+.campo--check {
+    margin-top: 8px;
+}
+
+.check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--ciruela);
+    cursor: pointer;
+}
+
+.check input {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    margin-top: 1px;
+    accent-color: var(--rosa);
+}
+
+.check a,
+.olvido {
+    color: var(--rosa-oscuro);
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.olvido {
+    font-size: 0.85rem;
+    margin: 8px 0 4px;
+}
+
+/* ---------- Avisos y botones ---------- */
+.aviso {
+    width: 100%;
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.aviso[hidden],
+.campo__error[hidden] {
+    display: none;
+}
+
+.aviso--error {
+    background: #fdecea;
+    color: #8c1d18;
+}
+
+.aviso--ok {
+    background: #e8f5e9;
+    color: #1b5e20;
+}
+
+.boton,
+.toggle-panel button {
+    background-color: var(--rosa);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    padding: 12px 40px;
+    border: 2px solid var(--rosa);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.2s;
+}
+
+.boton {
+    margin-top: 14px;
+}
+
+.boton:hover:not(:disabled) {
+    background-color: var(--rosa-oscuro);
+    border-color: var(--rosa-oscuro);
+    transform: translateY(-1px);
+}
+
+.boton:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+
+.cambiar-form {
+    display: none;
+    margin-top: 16px;
+    font-size: 0.9rem;
+    color: var(--texto-suave);
+    text-align: center;
+}
+
+.enlace {
+    background: none;
+    border: 0;
+    padding: 4px;
+    font-size: inherit;
+    font-weight: 700;
+    color: var(--rosa-oscuro);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* ---------- Panel deslizante ---------- */
+.toggle-container {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 50%;
+    height: 100%;
+    overflow: hidden;
+    transition: all 0.6s ease-in-out;
+    border-radius: 180px 0 0 180px;
+    z-index: 1000;
+}
+
+.container.active .toggle-container {
+    transform: translateX(-100%);
+    border-radius: 0 180px 180px 0;
+}
+
+.toggle {
+    background: linear-gradient(135deg, var(--rosa), var(--rosa-oscuro));
+    color: #fff;
+    position: relative;
+    left: -100%;
+    height: 100%;
+    width: 200%;
+    transform: translateX(0);
+    transition: all 0.6s ease-in-out;
+}
+
+.container.active .toggle {
+    transform: translateX(50%);
+}
+
+.toggle-panel {
+    position: absolute;
+    top: 0;
+    width: 50%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 40px;
+    text-align: center;
+    transition: all 0.6s ease-in-out;
+}
+
+.toggle-panel h2 {
+    font-size: 1.8rem;
+    font-weight: 700;
+}
+
+.toggle-panel p {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    margin: 18px 0;
+}
+
+.toggle-panel button.hidden {
+    background-color: transparent;
+    border-color: #fff;
+}
+
+.toggle-panel button.hidden:hover {
+    background-color: #fff;
+    color: var(--rosa-oscuro);
+}
+
+.toggle-panel button:focus-visible {
+    outline-color: #fff;
+}
+
+.toggle-left {
+    transform: translateX(-200%);
+    visibility: hidden;
+}
+
+.container.active .toggle-left {
+    transform: translateX(0);
+    visibility: visible;
+}
+
+.toggle-right {
+    right: 0;
+    transform: translateX(0);
+}
+
+.container.active .toggle-right {
+    transform: translateX(200%);
+    visibility: hidden;
+}
+
+/* ---------- Pantallas pequeñas: un formulario a la vez, con enlaces para alternar ---------- */
+@media (max-width: 768px) {
+    body {
+        justify-content: flex-start;
+        padding: 20px 12px;
+    }
+
+    .container {
+        min-height: 0;
+        width: 100%;
+        max-width: 520px;
+        border-radius: 22px;
+    }
+
+    .toggle-container {
+        display: none;
+    }
+
+    .form-container,
+    .container.active .form-container {
+        position: static;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+        opacity: 1;
+        transform: none;
+        transition: none;
+    }
+
+    .sign-up,
+    .container.active .sign-in {
+        display: none;
+    }
+
+    .container.active .sign-up {
+        display: block;
+    }
+
+    .sign-in,
+    .container.active .sign-up {
+        visibility: visible;
+    }
+
+    .form-container form {
+        min-height: 0;
+        padding: 28px 22px;
+    }
+
+    .cambiar-form {
+        display: block;
+    }
+}
+
+@media (max-width: 420px) {
+    .fila {
+        grid-template-columns: 1fr;
+    }
+
+    .form-container form {
+        padding: 24px 16px;
+    }
+
+    form h1 {
+        font-size: 1.5rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+    }
+}
