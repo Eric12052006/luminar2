@@ -39,7 +39,7 @@ const limiteRecuperacion = rateLimit({
 
 module.exports = (models) => {
   const router = express.Router();
-  const { User, Role, Client, Order, Cart, Wishlist, CodigoRecuperacion, CodigoRespaldo, sequelize } = models;
+  const { User, Role, Client, Order, Cart, Wishlist, CodigoRecuperacion, CodigoRespaldo, Direccion, sequelize } = models;
   const recortar = (valor, largo) => (typeof valor === 'string' ? valor.trim().slice(0, largo) : '');
   const { Op } = require('sequelize');
   // Lo que nunca sale por la API: la contraseña, el enlace de confirmación y todo lo interno de la verificación en dos pasos.
@@ -654,6 +654,8 @@ module.exports = (models) => {
       const antes = user.toJSON();
       await sequelize.transaction(async (transaction) => {
         const ficha = await Client.findOne({ where: porCorreo(user.correo_electronico), transaction });
+        // Las direcciones guardadas se van siempre con la cuenta: los pedidos ya copiaron la suya y no las necesitan.
+        if (ficha) await Direccion.destroy({ where: { cliente_id: ficha.cliente_id }, transaction });
         await CodigoRespaldo.destroy({ where: { usuario_id: user.usuario_id }, transaction });
         await user.destroy({ transaction });
         await bitacora.anotar(models, req, { accion: 'usuario.eliminar', entidad_id: antes.usuario_id, resumen: `Eliminó la cuenta de ${bitacora.nombreDe(antes)}`, detalle: bitacora.diferencias('usuario', antes, null) }, transaction);

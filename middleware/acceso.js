@@ -206,6 +206,7 @@ module.exports = function crearAcceso(models) {
       client: { id: paramCliente },
       cart: { id: paramRegistro('Cart'), clienteId: paramClienteId },
       wishlist: { id: paramRegistro('Wishlist'), clienteId: paramClienteId },
+      direccion: { id: paramRegistro('Direccion') },
       order: { id: paramMiOrdenPorId },
       orderDetail: { ordenId: paramOrden },
     },

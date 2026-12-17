@@ -51,7 +51,18 @@
             .linea__foto { width: 90px; height: 115px; }
             .linea__lado { grid-column: 1 / -1; flex-direction: row; align-items: center; }
         }
-            [hidden] { display: none !important; }
+        .envio { display: grid; gap: .6rem; text-align: left; }
+        .envio__total { margin: 0 0 .2rem; color: #7A6571; }
+        .envio__etiqueta { color: #2B1B24; font-weight: 600; }
+        .envio__opcion { display: flex; gap: .7rem; align-items: flex-start; padding: .75rem .9rem; border: 2px solid #F0DBE4; border-radius: 12px; cursor: pointer; background: #fff; }
+        .envio__opcion:has(input:checked) { border-color: #D6266F; background: #FDEEF4; }
+        .envio__opcion input { margin-top: .3rem; accent-color: #D6266F; }
+        .envio__texto { display: grid; gap: .1rem; min-width: 0; font-size: .92rem; color: #5B4A53; overflow-wrap: anywhere; }
+        .envio__texto strong { color: #2B1B24; }
+        .envio__otra { width: 100%; padding: .65rem .75rem; border: 2px solid #F0DBE4; border-radius: 10px; font: inherit; resize: vertical; box-sizing: border-box; }
+        .envio__otra:focus { outline: none; border-color: #D6266F; }
+        .envio__admin { justify-self: start; color: #A81A55; font-size: .88rem; font-weight: 600; text-decoration: underline; }
+        [hidden] { display: none !important; }
     </style>
     <link rel="stylesheet" href="/css/cabecera.css">
 </head>
@@ -277,21 +288,70 @@
                     el('a', { clase: 'btn', href: '/shopCliente', texto: 'Ir a la tienda' })));
             }
 
+            // Las direcciones que el cliente guardó (la principal primero). Si no hay ninguna o no se pueden leer, se pide la dirección escrita.
+            async function direccionesGuardadas() {
+                try {
+                    const lista = await pedir('/api/direccion');
+                    return Array.isArray(lista) ? lista : [];
+                } catch (_) { return []; }
+            }
+
+            // El cuadro donde se elige a dónde llega el pedido: una dirección guardada o una escrita ahora.
+            // leer() devuelve lo que se manda al pedido ({ direccion_id } o { direccion_envio }), o null si falta la dirección.
+            function formularioDeEnvio(guardadas) {
+                const area = el('textarea', { clase: 'envio__otra', rows: '3', placeholder: 'Calle, número, barrio y ciudad', 'aria-label': 'Dirección de envío' });
+                const nodo = el('div', { clase: 'envio' },
+                    el('p', { clase: 'envio__total', texto: `Total a pagar: ${pesos(totalPesos())}. El pago se confirma con la tienda.` }));
+                const textoEscrito = () => (area.value.trim().length >= 8 ? { direccion_envio: area.value.trim() } : null);
+
+                if (!guardadas.length) {
+                    nodo.append(el('label', { clase: 'envio__etiqueta', texto: 'Dirección de envío' }), area,
+                        el('a', { clase: 'envio__admin', href: '/editarperfilCliente#direcciones', texto: 'Guardar mis direcciones para la próxima compra' }));
+                    return { nodo, leer: textoEscrito, enfocar: () => area.focus() };
+                }
+
+                const radios = [];
+                const opcion = (valor, marcada, ...lineas) => {
+                    const radio = el('input', { type: 'radio', name: 'envio', value: valor, checked: marcada });
+                    radios.push(radio);
+                    return el('label', { clase: 'envio__opcion' }, radio, el('span', { clase: 'envio__texto' }, lineas));
+                };
+                // La principal viene primero y es la que aparece elegida.
+                guardadas.forEach((d, i) => nodo.append(opcion(String(d.direccion_id), i === 0,
+                    el('strong', { texto: d.etiqueta + (d.es_principal ? ' (principal)' : '') }),
+                    el('span', { texto: `${d.destinatario} · ${d.telefono}` }),
+                    el('span', { texto: [d.direccion, d.complemento].filter(Boolean).join(', ') }),
+                    el('span', { texto: [d.ciudad, d.departamento].filter(Boolean).join(', ') }))));
+                nodo.append(opcion('otra', false, el('strong', { texto: 'Escribir otra dirección' })), area,
+                    el('a', { clase: 'envio__admin', href: '/editarperfilCliente#direcciones', texto: 'Administrar mis direcciones' }));
+                area.hidden = true;
+                const elegida = () => radios.find((r) => r.checked).value;
+                nodo.addEventListener('change', () => { area.hidden = elegida() !== 'otra'; if (!area.hidden) area.focus(); });
+                return {
+                    nodo,
+                    leer: () => (elegida() === 'otra' ? textoEscrito() : { direccion_id: Number(elegida()) }),
+                    enfocar: () => radios.find((r) => r.checked).focus()
+                };
+            }
+
             async function finalizar() {
                 const activas = vigentes();
                 if (!activas.length) return;
-                const { value: direccion, isConfirmed } = await Swal.fire({
+                const guardadas = await direccionesGuardadas();
+                const formulario = formularioDeEnvio(guardadas);
+                const { value: envio, isConfirmed } = await Swal.fire({
                     title: 'Finalizar compra',
-                    text: `Total a pagar: ${pesos(totalPesos())}. El pago se confirma con la tienda.`,
-                    input: 'textarea',
-                    inputLabel: 'Dirección de envío',
-                    inputPlaceholder: 'Calle, número, barrio y ciudad',
-                    inputAttributes: { 'aria-label': 'Dirección de envío' },
-                    inputValidator: (valor) => (!valor || valor.trim().length < 8 ? 'Escribe una dirección de envío completa' : undefined),
+                    html: formulario.nodo,
                     showCancelButton: true,
                     confirmButtonText: 'Confirmar pedido',
                     cancelButtonText: 'Seguir comprando',
-                    confirmButtonColor: '#D6266F'
+                    confirmButtonColor: '#D6266F',
+                    didOpen: () => formulario.enfocar(),
+                    preConfirm: () => {
+                        const elegido = formulario.leer();
+                        if (!elegido) Swal.showValidationMessage('Escribe una dirección de envío completa');
+                        return elegido || false;
+                    }
                 });
                 if (!isConfirmed) return;
 
@@ -299,7 +359,7 @@
                 try {
                     const orden = await pedir('/api/order', {
                         method: 'POST',
-                        body: { clave: claveCompra, direccion_envio: direccion.trim(), detalles: activas.map((l) => ({ producto_id: l.item.producto_id, cantidad: l.cant, talla: l.item.talla || undefined, color: l.item.color || undefined })) }
+                        body: { clave: claveCompra, ...envio, detalles: activas.map((l) => ({ producto_id: l.item.producto_id, cantidad: l.cant, talla: l.item.talla || undefined, color: l.item.color || undefined })) }
                     });
                     await fetch('/api/payment', {
                         method: 'POST',

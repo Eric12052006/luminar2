@@ -7,7 +7,7 @@ const bitacora = require('../utils/bitacora');
 const consentimiento = require('../utils/consentimiento');
 
 module.exports = (models) => {
-    const { Client, User, Order, Cart, Wishlist, sequelize } = models;
+    const { Client, User, Order, Cart, Wishlist, Direccion, sequelize } = models;
 
     const falla = (res, mensaje, error) => {
         console.error(mensaje, error);
@@ -134,6 +134,7 @@ module.exports = (models) => {
             await sequelize.transaction(async (transaction) => {
                 await Cart.destroy({ where: { cliente_id: client.cliente_id }, transaction });
                 await Wishlist.destroy({ where: { cliente_id: client.cliente_id }, transaction });
+                await Direccion.destroy({ where: { cliente_id: client.cliente_id }, transaction });
                 await client.destroy({ transaction });
                 await bitacora.anotar(models, req, { accion: 'cliente.eliminar', entidad_id: antes.cliente_id, resumen: `Eliminó al cliente ${bitacora.nombreDe(antes)}` }, transaction);
             });

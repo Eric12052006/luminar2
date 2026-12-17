@@ -181,6 +181,35 @@
                 width: 100%;
             }
         }
+
+        /* Mis direcciones */
+        .dir-cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+        .dir-cabecera h3 { color: #e75480; font-weight: 600; margin: 0 0 4px; }
+        .dir-ayuda { margin: 0; color: #6b6b6b; font-size: 14px; }
+        .dir-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .dir-vacia { grid-column: 1 / -1; margin: 0; text-align: center; padding: 28px 12px; color: #6b6b6b; border: 2px dashed #e9afc1; border-radius: 8px; }
+        .dir-tarjeta { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: #fff; border: 2px solid #e9afc1; border-radius: 8px; }
+        .dir-tarjeta.principal { border-color: #e75480; }
+        .dir-nombre { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 600; font-size: 16px; }
+        .dir-marca { font-size: 12px; font-weight: 500; color: #fff; background: #e75480; border-radius: 999px; padding: 2px 10px; }
+        .dir-linea { margin: 0; font-size: 14px; color: #333; overflow-wrap: anywhere; }
+        .dir-linea.suave { color: #6b6b6b; }
+        .dir-acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .dir-confirma { font-size: 14px; font-weight: 500; color: #a93226; }
+        .dir-boton { padding: 6px 12px; border: 1px solid #e75480; background: #fff; color: #e75480; border-radius: 5px; cursor: pointer; font-size: 13px; font-weight: 500; }
+        .dir-boton:hover { background: #fdeef3; }
+        .dir-boton.peligro { border-color: #c0392b; color: #c0392b; }
+        .dir-boton.peligro:hover { background: #fdecea; }
+        .dir-boton.firme { background: #c0392b; color: #fff; }
+        .dir-boton:focus-visible, .dir-check input:focus-visible { outline: 2px solid #e75480; outline-offset: 2px; }
+        .dir-form { margin-top: 24px; padding-top: 20px; border-top: 1px solid #f0d3dc; }
+        .dir-form h4 { margin: 0 0 16px; color: #e75480; font-weight: 600; }
+        .dir-form input[aria-invalid="true"] { border-color: #c0392b; }
+        .dir-check { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-weight: 500; cursor: pointer; }
+        .dir-check input { width: auto; accent-color: #e75480; }
+        .dir-error { margin: 0 0 12px; padding: 10px 12px; border-radius: 6px; background: #fdecea; color: #a93226; font-size: 14px; }
+        [hidden] { display: none !important; }
+        @media (max-width: 768px) { .dir-lista { grid-template-columns: 1fr; } .dir-cabecera .save-btn { width: 100%; } }
     </style>
     <link rel="stylesheet" href="/css/cabecera.css">
 </head>
@@ -331,6 +360,71 @@
                     <div class="action-buttons">
                         <button type="button" class="cancel-btn" onclick="window.history.back()">Cancelar</button>
                         <button type="submit" class="save-btn">Guardar Cambios</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="profile-section" id="direcciones">
+                <div class="dir-cabecera">
+                    <div>
+                        <h3>Mis direcciones</h3>
+                        <p class="dir-ayuda">Guarda hasta 10 direcciones de envío y elige una al finalizar tu compra.</p>
+                    </div>
+                    <button type="button" class="save-btn" id="dir-nueva">Agregar dirección</button>
+                </div>
+                <div id="dir-lista" class="dir-lista" aria-live="polite"></div>
+
+                <form id="dir-form" class="dir-form" hidden novalidate>
+                    <h4 id="dir-form-titulo">Nueva dirección</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="dir-etiqueta">Nombre de la dirección</label>
+                            <input type="text" id="dir-etiqueta" maxlength="40" placeholder="Casa, Trabajo…">
+                        </div>
+                        <div class="form-group">
+                            <label for="dir-destinatario">Quién recibe</label>
+                            <input type="text" id="dir-destinatario" maxlength="120" autocomplete="name">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="dir-telefono">Teléfono de contacto</label>
+                            <input type="tel" id="dir-telefono" maxlength="20" autocomplete="tel">
+                        </div>
+                        <div class="form-group">
+                            <label for="dir-ciudad">Ciudad</label>
+                            <input type="text" id="dir-ciudad" maxlength="100" autocomplete="address-level2">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="dir-direccion">Dirección</label>
+                        <input type="text" id="dir-direccion" maxlength="200" placeholder="Calle, número y barrio" autocomplete="address-line1">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="dir-complemento">Apartamento, torre o conjunto (opcional)</label>
+                            <input type="text" id="dir-complemento" maxlength="100" autocomplete="address-line2">
+                        </div>
+                        <div class="form-group">
+                            <label for="dir-departamento">Departamento (opcional)</label>
+                            <input type="text" id="dir-departamento" maxlength="100" autocomplete="address-level1">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="dir-postal">Código postal (opcional)</label>
+                            <input type="text" id="dir-postal" maxlength="10" autocomplete="postal-code">
+                        </div>
+                        <div class="form-group">
+                            <label for="dir-indicaciones">Indicaciones para la entrega (opcional)</label>
+                            <input type="text" id="dir-indicaciones" maxlength="250" placeholder="Dejar con la portería…">
+                        </div>
+                    </div>
+                    <label class="dir-check"><input type="checkbox" id="dir-principal"> Usar como mi dirección principal</label>
+                    <p class="dir-error" id="dir-error" role="alert" hidden></p>
+                    <div class="action-buttons">
+                        <button type="button" class="cancel-btn" id="dir-cancelar">Cancelar</button>
+                        <button type="submit" class="save-btn">Guardar dirección</button>
                     </div>
                 </form>
             </div>
@@ -647,6 +741,155 @@
             const bien = /correctamente|exitosamente|actualizad/i.test(texto) && !/no se pudo|error/i.test(texto);
             window.Tienda.aviso(texto, bien ? 'ok' : 'error');
         }
+    </script>
+    <script>
+        // Mis direcciones: ver, agregar, editar, elegir la principal y eliminar las direcciones de envío guardadas.
+        (function () {
+            const { el, aviso } = window.Tienda;
+            const MAXIMO = 10;
+            const lista = document.getElementById('dir-lista');
+            const form = document.getElementById('dir-form');
+            const error = document.getElementById('dir-error');
+            const botonNueva = document.getElementById('dir-nueva');
+            const marcaPrincipal = document.getElementById('dir-principal');
+            // Cada dato de la dirección y el campo del formulario donde se escribe.
+            const campos = {
+                etiqueta: 'dir-etiqueta', destinatario: 'dir-destinatario', telefono: 'dir-telefono', direccion: 'dir-direccion',
+                complemento: 'dir-complemento', ciudad: 'dir-ciudad', departamento: 'dir-departamento', codigo_postal: 'dir-postal', indicaciones: 'dir-indicaciones'
+            };
+            let direcciones = [];
+            let editando = null; // la dirección que se está editando; null si es una nueva
+
+            async function api(metodo, ruta, cuerpo) {
+                const r = await fetch(ruta, { method: metodo, headers: cuerpo ? { 'Content-Type': 'application/json' } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+                const datos = await r.json().catch(() => null);
+                if (!r.ok) {
+                    const e = new Error((datos && datos.message) || 'No se pudo completar la acción');
+                    e.campo = datos && datos.campo;
+                    throw e;
+                }
+                return datos;
+            }
+
+            function tarjeta(d) {
+                const calle = [d.direccion, d.complemento].filter(Boolean).join(', ');
+                const lugar = [d.ciudad, d.departamento].filter(Boolean).join(', ') + (d.codigo_postal ? ' ' + d.codigo_postal : '');
+                const acciones = el('div', { clase: 'dir-acciones' },
+                    el('button', { type: 'button', clase: 'dir-boton', texto: 'Editar', onclick: () => abrirFormulario(d) }),
+                    d.es_principal ? null : el('button', { type: 'button', clase: 'dir-boton', texto: 'Usar como principal', onclick: () => hacerPrincipal(d) }),
+                    el('button', { type: 'button', clase: 'dir-boton peligro', texto: 'Eliminar', onclick: () => pedirConfirmacion(acciones, d) }));
+                return el('article', { clase: 'dir-tarjeta' + (d.es_principal ? ' principal' : '') },
+                    el('div', { clase: 'dir-nombre' }, el('span', { texto: d.etiqueta }), d.es_principal ? el('span', { clase: 'dir-marca', texto: 'Principal' }) : null),
+                    el('p', { clase: 'dir-linea', texto: d.destinatario + ' · ' + d.telefono }),
+                    el('p', { clase: 'dir-linea', texto: calle }),
+                    el('p', { clase: 'dir-linea', texto: lugar }),
+                    d.indicaciones ? el('p', { clase: 'dir-linea suave', texto: 'Indicaciones: ' + d.indicaciones }) : null,
+                    acciones);
+            }
+
+            function pintar() {
+                const lleno = direcciones.length >= MAXIMO;
+                botonNueva.disabled = lleno;
+                botonNueva.title = lleno ? 'Ya guardaste ' + MAXIMO + ' direcciones: elimina alguna para agregar otra' : '';
+                lista.replaceChildren(...(direcciones.length
+                    ? direcciones.map(tarjeta)
+                    : [el('p', { clase: 'dir-vacia', texto: 'Aún no tienes direcciones guardadas. Agrega una para comprar más rápido.' })]));
+            }
+
+            async function cargar() {
+                try {
+                    direcciones = await api('GET', '/api/direccion');
+                    pintar();
+                } catch (e) {
+                    lista.replaceChildren(el('p', { clase: 'dir-vacia', texto: 'No pudimos cargar tus direcciones. Recarga la página para intentarlo de nuevo.' }));
+                }
+            }
+
+            function pedirConfirmacion(acciones, d) {
+                acciones.replaceChildren(
+                    el('span', { clase: 'dir-confirma', texto: '¿Eliminar esta dirección?' }),
+                    el('button', { type: 'button', clase: 'dir-boton peligro firme', texto: 'Sí, eliminar', onclick: () => eliminar(d) }),
+                    el('button', { type: 'button', clase: 'dir-boton', texto: 'No', onclick: pintar }));
+            }
+
+            async function eliminar(d) {
+                try {
+                    await api('DELETE', '/api/direccion/' + d.direccion_id);
+                    aviso('Dirección eliminada', 'ok');
+                } catch (e) { aviso(e.message, 'error'); }
+                await cargar();
+            }
+
+            async function hacerPrincipal(d) {
+                try {
+                    await api('PUT', '/api/direccion/' + d.direccion_id, { es_principal: true });
+                    aviso('«' + d.etiqueta + '» ahora es tu dirección principal', 'ok');
+                } catch (e) { aviso(e.message, 'error'); }
+                await cargar();
+            }
+
+            function limpiarError() {
+                error.hidden = true;
+                error.textContent = '';
+                form.querySelectorAll('[aria-invalid]').forEach((i) => i.removeAttribute('aria-invalid'));
+            }
+
+            function cerrarFormulario() {
+                form.hidden = true;
+                editando = null;
+                limpiarError();
+            }
+
+            function abrirFormulario(d) {
+                editando = d || null;
+                limpiarError();
+                document.getElementById('dir-form-titulo').textContent = d ? 'Editar «' + d.etiqueta + '»' : 'Nueva dirección';
+                for (const [campo, id] of Object.entries(campos)) document.getElementById(id).value = d ? (d[campo] || '') : '';
+                if (!d) {
+                    // Para no escribir todo otra vez, se parte de lo que ya dijo en su perfil (se puede cambiar).
+                    const perfil = (id) => (document.getElementById(id).value || '').trim();
+                    document.getElementById('dir-destinatario').value = [perfil('nombre'), perfil('apellido')].filter(Boolean).join(' ');
+                    document.getElementById('dir-telefono').value = perfil('telefono');
+                    if (!direcciones.length) {
+                        document.getElementById('dir-ciudad').value = perfil('ciudad');
+                        document.getElementById('dir-direccion').value = perfil('direccion');
+                    }
+                }
+                // La primera es siempre la principal; a la que ya lo es no se le quita la marca (se elige otra como principal).
+                marcaPrincipal.checked = d ? d.es_principal : !direcciones.length;
+                marcaPrincipal.disabled = d ? d.es_principal : !direcciones.length;
+                form.hidden = false;
+                form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                document.getElementById('dir-etiqueta').focus({ preventScroll: true });
+            }
+
+            botonNueva.addEventListener('click', () => abrirFormulario(null));
+            document.getElementById('dir-cancelar').addEventListener('click', cerrarFormulario);
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                limpiarError();
+                const cuerpo = {};
+                for (const [campo, id] of Object.entries(campos)) cuerpo[campo] = document.getElementById(id).value.trim();
+                if (marcaPrincipal.checked && !marcaPrincipal.disabled) cuerpo.es_principal = true;
+                const guardar = form.querySelector('[type="submit"]');
+                guardar.disabled = true;
+                try {
+                    if (editando) await api('PUT', '/api/direccion/' + editando.direccion_id, cuerpo);
+                    else await api('POST', '/api/direccion', cuerpo);
+                    aviso(editando ? 'Dirección actualizada' : 'Dirección guardada', 'ok');
+                    cerrarFormulario();
+                    await cargar();
+                } catch (err) {
+                    error.textContent = err.message;
+                    error.hidden = false;
+                    const entrada = err.campo && campos[err.campo] ? document.getElementById(campos[err.campo]) : null;
+                    if (entrada) { entrada.setAttribute('aria-invalid', 'true'); entrada.focus(); }
+                } finally { guardar.disabled = false; }
+            });
+
+            cargar();
+        })();
     </script>
     <script src="/js/sesion.js"></script>
     <script src="/js/cabecera.js"></script>

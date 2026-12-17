@@ -162,6 +162,10 @@ const permisos = {
   // Las reseñas se leen sin sesión; opinar, borrar y saber si puedo opinar requieren sesión.
   '/api/review': (req, res, next) => (req.method === 'GET' && !req.path.startsWith('/puede') ? next() : juntar(acceso.sesion, acceso.soloLoPropio)(req, res, next)),
   '/api/wishlist': juntar(acceso.sesion, listaSoloPersonal, acceso.soloLoPropio),
+  // Direcciones guardadas: el cliente maneja las suyas; el personal con permiso sobre clientes solo las lee (el router rechaza sus cambios).
+  '/api/direccion': (req, res, next) => (req.method === 'GET'
+    ? juntar(acceso.permisoOCliente(...VER_CLIENTES), acceso.soloLoPropio)(req, res, next)
+    : juntar(acceso.sesion, acceso.soloLoPropio)(req, res, next)),
   '/api/order': (req, res, next) => {
     if (['PUT', 'DELETE'].includes(req.method)) return acceso.permiso('ventas.gestionar')(req, res, next);
     const permiso = req.method === 'POST' ? acceso.permisoOCliente('ventas.crear') : acceso.permisoOCliente(...VER_VENTAS);

@@ -8,11 +8,12 @@ const { actorDe, registrar, listar, mensajeEstado, mensajeCreado } = require('..
 const { anotar, diferencias } = require('../utils/bitacora');
 const { registrarMovimiento } = require('../utils/inventario');
 const { CANALES, CANAL_POR_DEFECTO, canalDelPersonal } = require('../utils/canales');
+const { textoDeEnvio } = require('../utils/direcciones');
 const express = require('express');
 const router = express.Router();
 
 module.exports = (models) => {
-    const { Order, OrderDetail, Client, User, Product, Cart, Payment, HistorialPedido, Variante } = models;
+    const { Order, OrderDetail, Client, User, Product, Cart, Payment, HistorialPedido, Variante, Direccion } = models;
 
     const ESTADOS = ['pendiente', 'confirmada', 'en proceso', 'enviada', 'entregada', 'cancelada'];
     // A qué estados puede pasar un pedido. Cancelado es definitivo; un entregado solo puede cancelarse (devolución).
@@ -91,7 +92,11 @@ module.exports = (models) => {
     const enFila = (tarea) => { const r = ultimoPedido.then(tarea, tarea); ultimoPedido = r.catch(() => {}); return r; };
 
     // Crear nueva orden
-    router.post('/', (req, res) => enFila(() => crearPedido(req, res)));
+    router.post('/', (req, res) => enFila(() => crearPedido(req, res)).catch((error) => {
+        // Un fallo inesperado antes de abrir la transacción (por ejemplo, al leer la dirección guardada) no debe dejar la petición colgada.
+        console.error('Error al crear orden:', error);
+        if (!res.headersSent) res.status(500).json({ message: 'No se pudo crear el pedido' });
+    }));
 
     async function crearPedido(req, res) {
         const esCliente = !!req.clienteId;
@@ -116,11 +121,22 @@ module.exports = (models) => {
         if (!entrada.length) return rechazo(res, 'El pedido no tiene prendas');
         if (entrada.length > 50) return rechazo(res, 'Un pedido admite hasta 50 líneas');
 
-        // Un cliente da una dirección de envío completa; en el mostrador no hace falta.
+        // La dirección de envío: una guardada del cliente (el pedido copia su texto, y manda sobre cualquier texto escrito) o la que
+        // se escribió. Un cliente da una dirección completa; en el mostrador no hace falta.
         let direccion = typeof req.body.direccion_envio === 'string' ? req.body.direccion_envio.trim() : '';
-        if (esCliente && direccion.length < 8) return rechazo(res, 'Escribe una dirección de envío completa');
-        if (!esCliente && !direccion) direccion = 'Venta en mostrador';
-        if (direccion.length > 500) return rechazo(res, 'La dirección es demasiado larga (máximo 500 caracteres)');
+        const guardadaPedida = req.body.direccion_id;
+        if (guardadaPedida !== undefined && guardadaPedida !== null && guardadaPedida !== '') {
+            const idGuardada = entero(guardadaPedida);
+            if (!Number.isInteger(idGuardada) || idGuardada < 1) return rechazo(res, 'La dirección elegida no es válida');
+            // Tiene que ser una dirección del cliente del pedido: la de otra persona se trata como si no existiera.
+            const guardada = Number.isInteger(clienteDeClave) ? await Direccion.findOne({ where: { direccion_id: idGuardada, cliente_id: clienteDeClave } }) : null;
+            if (!guardada) return rechazo(res, 'La dirección elegida no existe. Elige otra.', 404);
+            direccion = textoDeEnvio(guardada);
+        } else {
+            if (esCliente && direccion.length < 8) return rechazo(res, 'Escribe una dirección de envío completa');
+            if (!esCliente && !direccion) direccion = 'Venta en mostrador';
+            if (direccion.length > 500) return rechazo(res, 'La dirección es demasiado larga (máximo 500 caracteres)');
+        }
         const notas = typeof req.body.notas === 'string' ? req.body.notas.trim().slice(0, 500) || null : null;
         // El pedido de un cliente siempre es de la web, diga lo que diga el formulario. El personal indica por dónde entró la venta.
         let canal = 'web';

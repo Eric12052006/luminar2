@@ -21,6 +21,7 @@ const MovimientoInventarioModel = require('./movimientoInventario.model');
 const ConsentimientoModel = require('./consentimiento.model');
 const BitacoraModel = require('./bitacora.model');
 const CodigoRespaldoModel = require('./codigoRespaldo.model');
+const DireccionModel = require('./direccion.model');
 
 function initModels(sequelize) {
     const Role = RoleModel(sequelize, DataTypes);
@@ -43,6 +44,7 @@ function initModels(sequelize) {
     const Consentimiento = ConsentimientoModel(sequelize, DataTypes);
     const Bitacora = BitacoraModel(sequelize, DataTypes);
     const CodigoRespaldo = CodigoRespaldoModel(sequelize, DataTypes);
+    const Direccion = DireccionModel(sequelize, DataTypes);
 
     // Definir las relaciones aquí
     Role.hasMany(User, { foreignKey: 'rol_id' });
@@ -86,6 +88,10 @@ function initModels(sequelize) {
     Order.hasMany(Payment, { foreignKey: 'orden_id', as: 'Pagos' });
     Payment.belongsTo(Order, { foreignKey: 'orden_id', as: 'Orden' });
 
+    // Las direcciones guardadas se van con la ficha del cliente.
+    Client.hasMany(Direccion, { foreignKey: 'cliente_id', as: 'Direcciones', onDelete: 'CASCADE' });
+    Direccion.belongsTo(Client, { foreignKey: 'cliente_id', as: 'Cliente' });
+
     Product.hasMany(Variante, { foreignKey: 'producto_id', as: 'Variantes' });
     Variante.belongsTo(Product, { foreignKey: 'producto_id', as: 'Producto' });
 
@@ -110,6 +116,7 @@ function initModels(sequelize) {
         Consentimiento,
         Bitacora,
         CodigoRespaldo,
+        Direccion,
     };
 }
 
