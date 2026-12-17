@@ -59,8 +59,12 @@
       <h2>Pago</h2>
       <div class="campos">
         <div class="campo">
+          <label for="canal">Canal de la venta</label>
+          <select id="canal"></select>
+        </div>
+        <div class="campo">
           <label for="metodo">Método de pago</label>
-          <select id="metodo"><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option></select>
+          <select id="metodo"></select>
         </div>
         <div class="campo">
           <label for="notas">Notas (opcional)</label>
@@ -93,6 +97,8 @@
       const tallasDe = (p) => (p.Variantes || []).filter((v) => v.talla);
 
       const opcion = (valor, texto) => el('option', { value: valor, texto });
+      $('canal').replaceChildren(...Panel.CANALES_DEL_PERSONAL.map((c) => opcion(c, Panel.CANALES[c])));
+      $('metodo').replaceChildren(...Panel.METODOS_PAGO.map((m) => opcion(m, m)));
       const etiquetaCliente = (c) => `${c.nombre} ${c.apellido} — ${c.correo_electronico || 'sin correo'}`;
 
       function pintarProductos() {
@@ -212,7 +218,7 @@
         $('registrar').disabled = true;
         try {
           const orden = await pedir('/api/order', { method: 'POST', body: {
-            clave: claveVenta, cliente_id: Number($('cliente').value), estado: 'entregada', notas: $('notas').value.trim() || null,
+            clave: claveVenta, cliente_id: Number($('cliente').value), estado: 'entregada', canal: $('canal').value, notas: $('notas').value.trim() || null,
             detalles: [...lineas.values()].map(({ producto_id, talla, color, cantidad }) => ({ producto_id, talla, color, cantidad })),
           } });
           try {

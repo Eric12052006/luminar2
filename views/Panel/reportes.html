@@ -28,6 +28,7 @@
       <article class="tarjeta"><h2>Pedidos por estado</h2><div class="grafico" id="gEstado"></div></article>
       <article class="tarjeta"><h2>Prendas más vendidas</h2><div class="grafico" id="gPrendas"></div></article>
       <article class="tarjeta"><h2>Ventas por método de pago</h2><div class="grafico" id="gPago"></div></article>
+      <article class="tarjeta"><h2>Ventas por canal</h2><div class="grafico" id="gCanal"></div></article>
       <article class="tarjeta"><h2>Clientes nuevos por mes</h2><div class="grafico" id="gClientes"></div></article>
     </section>
 
@@ -157,6 +158,20 @@
           options: { responsive: true, maintainAspectRatio: false, plugins: { ...sinLeyenda, tooltip: { callbacks: { label: (c) => pesos(c.parsed.y) } } }, scales: { y: { beginAtZero: true, ticks: { callback: (v) => pesos(v) } } } },
         });
 
+        // Ventas por canal (pedidos válidos del periodo). Los anteriores a los canales aparecen aparte como "Sin canal".
+        const porCanal = new Map();
+        for (const o of validas) {
+          const nombre = Panel.nombreCanal(o.canal);
+          const actual = porCanal.get(nombre) || { total: 0, pedidos: 0 };
+          porCanal.set(nombre, { total: actual.total + Number(o.total), pedidos: actual.pedidos + 1 });
+        }
+        const canales = [...porCanal].sort((a, b) => b[1].total - a[1].total);
+        dibujar('gCanal', canales.length > 0, 'No hay ventas en estas fechas.', {
+          type: 'bar',
+          data: { labels: canales.map((c) => c[0]), datasets: [{ data: canales.map((c) => c[1].total), backgroundColor: colores(canales.length), borderRadius: 6 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { ...sinLeyenda, tooltip: { callbacks: { label: (c) => { const n = canales[c.dataIndex][1].pedidos; return `${pesos(c.parsed.y)} (${n} pedido${n === 1 ? '' : 's'})`; } } } }, scales: { y: { beginAtZero: true, ticks: { callback: (v) => pesos(v) } } } },
+        });
+
         // Clientes nuevos por mes
         const nuevos = clientes.filter((c) => enRango(c.fecha_registro, r));
         const mesesC = mesesDelRango(r.desde, r.hasta, nuevos.map((c) => new Date(c.fecha_registro).getTime()));
@@ -190,9 +205,9 @@
         if (!delPeriodo.length) { aviso('No hay ventas en estas fechas para descargar.', 'error'); return; }
         const metodoDe = new Map();
         for (const p of pagos) metodoDe.set(p.orden_id, p.metodo_pago || '');
-        const filas = [['Pedido', 'Fecha', 'Cliente', 'Estado', 'Prendas', 'Método de pago', 'Total']];
+        const filas = [['Pedido', 'Fecha', 'Cliente', 'Canal', 'Estado', 'Prendas', 'Método de pago', 'Total']];
         for (const o of [...delPeriodo].sort((a, b) => fechaDe(a) - fechaDe(b))) {
-          filas.push([o.codigo_orden, aISO(fechaDe(o)), o.Client ? `${o.Client.nombre} ${o.Client.apellido}` : '',
+          filas.push([o.codigo_orden, aISO(fechaDe(o)), o.Client ? `${o.Client.nombre} ${o.Client.apellido}` : '', Panel.nombreCanal(o.canal),
             o.estado, (o.Detalles || []).reduce((a, d) => a + (d.cantidad || 0), 0), metodoDe.get(o.orden_id) || '', Number(o.total)]);
         }
         const csv = '﻿' + filas.map((f) => f.map(celda).join(';')).join('\r\n');

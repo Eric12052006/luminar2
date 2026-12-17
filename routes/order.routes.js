@@ -6,6 +6,7 @@ const { limiteDePago } = require('../utils/vencimiento');
 const { avisarPedido } = require('../utils/avisosPedido');
 const { actorDe, registrar, listar, mensajeEstado, mensajeCreado } = require('../utils/historial');
 const { registrarMovimiento } = require('../utils/inventario');
+const { CANALES, CANAL_POR_DEFECTO, canalDelPersonal } = require('../utils/canales');
 const express = require('express');
 const router = express.Router();
 
@@ -120,6 +121,12 @@ module.exports = (models) => {
         if (!esCliente && !direccion) direccion = 'Venta en mostrador';
         if (direccion.length > 500) return rechazo(res, 'La dirección es demasiado larga (máximo 500 caracteres)');
         const notas = typeof req.body.notas === 'string' ? req.body.notas.trim().slice(0, 500) || null : null;
+        // El pedido de un cliente siempre es de la web, diga lo que diga el formulario. El personal indica por dónde entró la venta.
+        let canal = 'web';
+        if (!esCliente) {
+            canal = req.body.canal === undefined || req.body.canal === null ? CANAL_POR_DEFECTO : canalDelPersonal(req.body.canal);
+            if (!canal) return rechazo(res, 'El canal de venta no es válido');
+        }
 
         const clienteId = esCliente ? req.clienteId : entero(req.body.cliente_id);
         if (!Number.isInteger(clienteId) || !(await Client.findByPk(clienteId))) return rechazo(res, 'Elige el cliente de la venta');
@@ -170,6 +177,7 @@ module.exports = (models) => {
                 direccion_envio: direccion,
                 notas,
                 clave_unica: clave,
+                canal,
                 codigo_orden: `ORD-${Date.now().toString(36).toUpperCase()}-${crypto.randomInt(1000, 10000)}`,
                 subtotal, impuestos: 0, descuento: 0, total: subtotal,
                 estado,
@@ -265,6 +273,14 @@ module.exports = (models) => {
                 hayCampos = true;
                 cambios.notas = typeof req.body.notas === 'string' ? req.body.notas.trim().slice(0, 500) || null : null;
             }
+            if (req.body.canal !== undefined) {
+                hayCampos = true;
+                const canal = canalDelPersonal(req.body.canal);
+                if (!canal) { await transaction.rollback(); return rechazo(res, 'El canal de venta no es válido'); }
+                // "web" es un hecho (el cliente compró en la página): reasignarlo falsearía los reportes por canal.
+                if (order.canal === 'web') { await transaction.rollback(); return rechazo(res, 'Un pedido hecho en la web no cambia de canal'); }
+                cambios.canal = canal;
+            }
             if (req.body.direccion_envio !== undefined) {
                 hayCampos = true;
                 const direccion = typeof req.body.direccion_envio === 'string' ? req.body.direccion_envio.trim() : '';
@@ -287,6 +303,7 @@ module.exports = (models) => {
             const anotaciones = [];
             if (cambios.estado && cambios.estado !== estadoAnterior) anotaciones.push({ tipo: 'estado', mensaje: mensajeEstado(estadoAnterior, cambios.estado), estado: cambios.estado, estado_anterior: estadoAnterior });
             if (cambios.notas !== undefined && cambios.notas !== (order.notas || null)) anotaciones.push({ tipo: 'edicion', mensaje: 'Se actualizó la nota del pedido' });
+            if (cambios.canal !== undefined && cambios.canal !== order.canal) anotaciones.push({ tipo: 'edicion', mensaje: `Se cambió el canal de venta a ${CANALES[cambios.canal]}` });
             if (cambios.direccion_envio !== undefined && cambios.direccion_envio !== order.direccion_envio) anotaciones.push({ tipo: 'edicion', mensaje: 'Se actualizó la dirección de envío' });
             if (cambioFechas) anotaciones.push({ tipo: 'edicion', mensaje: 'Se actualizaron las fechas de entrega' });
             await order.update(cambios, { transaction });

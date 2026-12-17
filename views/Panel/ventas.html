@@ -14,6 +14,7 @@
         <option value="">Todos los estados</option>
         <option>pendiente</option><option>confirmada</option><option>en proceso</option><option>enviada</option><option>entregada</option><option>cancelada</option>
       </select></div>
+      <div class="filtro"><label for="canal">Canal</label><select class="selector" id="canal"></select></div>
       <div class="filtro"><label for="desde">Desde (fecha)</label><input class="entrada" type="date" id="desde"></div>
       <div class="filtro"><label for="hasta">Hasta (fecha)</label><input class="entrada" type="date" id="hasta"></div>
       <button type="button" class="btn sec espacio" id="csv">Descargar CSV</button>
@@ -21,7 +22,7 @@
     </div>
     <div class="tabla-caja">
       <table class="tabla">
-        <thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Prendas</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Canal</th><th>Prendas</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead>
         <tbody id="cuerpo"></tbody>
       </table>
     </div>
@@ -55,10 +56,12 @@
       function filtrar() {
         const q = $('buscar').value.trim().toLowerCase();
         const estado = $('estado').value;
+        const canal = $('canal').value;
         const desde = $('desde').value ? new Date($('desde').value + 'T00:00:00').getTime() : null;
         const hasta = $('hasta').value ? new Date($('hasta').value + 'T23:59:59').getTime() : null;
         visibles = ordenes.filter((o) =>
           (!estado || o.estado === estado) &&
+          (!canal || (canal === 'sin' ? !o.canal : o.canal === canal)) &&
           (desde === null || tiempo(o) >= desde) && (hasta === null || tiempo(o) <= hasta) &&
           (!q || [o.codigo_orden, cliente(o), ...nombresPrendas(o)].join(' ').toLowerCase().includes(q)))
           .sort((a, b) => tiempo(b) - tiempo(a));
@@ -67,11 +70,12 @@
 
       function pintar() {
         const cuerpo = $('cuerpo');
-        if (!visibles.length) return filaVacia(cuerpo, 7, ordenes.length ? 'Ninguna venta coincide con los filtros.' : 'Todavía no hay ventas. Registra la primera con "Nueva venta".');
+        if (!visibles.length) return filaVacia(cuerpo, 8, ordenes.length ? 'Ninguna venta coincide con los filtros.' : 'Todavía no hay ventas. Registra la primera con "Nueva venta".');
         cuerpo.replaceChildren(...visibles.map((o) => el('tr', {},
           el('td', { texto: o.codigo_orden }),
           el('td', { texto: fecha(o.fecha_orden) }),
           el('td', { texto: cliente(o) }),
+          el('td', { texto: Panel.nombreCanal(o.canal) }),
           el('td', { texto: resumen(o) }),
           el('td', { clase: 'num', texto: pesos(o.total) }),
           el('td', {}, insignia(o.estado)),
@@ -86,7 +90,12 @@
         const cancelada = o.estado === 'cancelada' || !puedeCambiar;
         const permitidos = [o.estado, ...(TRANSICIONES[o.estado] || [])];
         const selector = el('select', { clase: 'selector', id: 'nuevoEstado', disabled: cancelada }, permitidos.map((e) => el('option', { value: e, texto: e, selected: e === o.estado })));
-        const guardar = el('button', { clase: 'btn', type: 'button', texto: 'Guardar estado', disabled: cancelada });
+        const guardar = el('button', { clase: 'btn', type: 'button', texto: 'Guardar cambios', disabled: cancelada });
+        // El canal se puede corregir, salvo en los pedidos hechos en la web (los pone el sistema). Los anteriores a los canales no tienen ninguno.
+        const selectorCanal = o.canal === 'web' ? null : el('select', { clase: 'selector', id: 'nuevoCanal', disabled: cancelada }, [
+          o.canal ? null : el('option', { value: '', texto: 'Sin canal registrado', selected: true, disabled: true }),
+          ...Panel.CANALES_DEL_PERSONAL.map((c) => el('option', { value: c, texto: Panel.CANALES[c], selected: c === o.canal })),
+        ]);
 
         const tablaLineas = el('div', { clase: 'tabla-caja' }, el('table', { clase: 'tabla' },
           el('thead', {}, el('tr', {}, el('th', { texto: 'Prenda' }), el('th', { texto: 'Talla y color' }), el('th', { clase: 'num', texto: 'Cantidad' }), el('th', { clase: 'num', texto: 'Precio' }), el('th', { clase: 'num', texto: 'Subtotal' }))),
@@ -102,6 +111,35 @@
             el('td', { clase: 'num', texto: pesos(p.monto) }), el('td', {}, insignia(p.estado_pago))))
             : el('tr', {}, el('td', { clase: 'vacio', colspan: 4, texto: 'Este pedido no tiene pagos registrados.' })))));
 
+        // Pagos: el personal confirma el pago que dejó el cliente o registra uno nuevo, diciendo con qué se pagó.
+        const pendiente = misPagos.find((p) => p.estado_pago === 'pendiente');
+        const hayPagoVigente = misPagos.some((p) => ['pendiente', 'completado'].includes(p.estado_pago));
+        let accionPago = null;
+        if (!cancelada && (pendiente || !hayPagoVigente)) {
+          // Si el pago ya trae un método de la lista (lo registró el personal), queda elegido; si está "por confirmar", hay que elegirlo.
+          const actual = pendiente && Panel.METODOS_PAGO.includes(pendiente.metodo_pago) ? pendiente.metodo_pago : '';
+          const metodoPago = el('select', { clase: 'selector', id: 'metodoPago' }, [
+            actual ? null : el('option', { value: '', texto: 'Elige el método', selected: true, disabled: true }),
+            ...Panel.METODOS_PAGO.map((m) => el('option', { value: m, texto: m, selected: m === actual })),
+          ]);
+          const botonPago = el('button', { clase: 'btn sec', type: 'button', texto: pendiente ? 'Confirmar pago' : 'Registrar pago' });
+          botonPago.addEventListener('click', async () => {
+            if (!metodoPago.value) return aviso('Elige con qué método se pagó.', 'error');
+            botonPago.disabled = true;
+            try {
+              if (pendiente) await pedir(`/api/payment/${pendiente.pago_id}`, { method: 'PUT', body: { estado_pago: 'completado', metodo_pago: metodoPago.value } });
+              else await pedir('/api/payment', { method: 'POST', body: { orden_id: o.orden_id, metodo_pago: metodoPago.value, estado_pago: 'completado' } });
+              pagos = await pedir('/api/payment');
+              aviso(pendiente ? 'Pago confirmado.' : 'Pago registrado.', 'ok');
+              ventana.close();
+              detalle(o);
+            } catch (e) { aviso(e.message, 'error'); botonPago.disabled = false; }
+          });
+          accionPago = el('div', { clase: 'campo', style: 'margin-top:.75rem' },
+            el('label', { for: 'metodoPago', texto: pendiente ? '¿Con qué se pagó?' : 'Este pedido no tiene pago: regístralo con el método usado' }),
+            el('div', { clase: 'herramientas' }, metodoPago, botonPago));
+        }
+
         // El historial llega aparte: si tarda o falla, el resto del detalle ya se puede usar.
         const historial = el('ol', { clase: 'linea-tiempo', 'aria-label': 'Historial del pedido' }, el('li', { texto: 'Cargando…' }));
 
@@ -112,11 +150,12 @@
             el('div', { clase: 'campos' },
               el('div', { clase: 'campo' }, el('label', { texto: 'Cliente' }), el('span', { texto: cliente(o) })),
               el('div', { clase: 'campo' }, el('label', { texto: 'Fecha' }), el('span', { texto: fecha(o.fecha_orden) })),
+              el('div', { clase: 'campo' }, el('label', { for: 'nuevoCanal', texto: 'Canal de la venta' }), selectorCanal || el('span', { texto: Panel.nombreCanal(o.canal) })),
               el('div', { clase: 'campo' }, el('label', { texto: 'Dirección de envío' }), el('span', { texto: o.direccion_envio || 'Sin dirección (venta en mostrador)' })),
               el('div', { clase: 'campo' }, el('label', { texto: 'Notas' }), el('span', { texto: o.notas || 'Sin notas' }))),
             el('h2', { texto: 'Prendas', style: 'margin:1rem 0 .5rem;font-size:1rem' }), tablaLineas,
             el('p', { clase: 'cifra', texto: `Total: ${pesos(o.total)}`, style: 'text-align:right' }),
-            el('h2', { texto: 'Pagos', style: 'margin:.5rem 0 .5rem;font-size:1rem' }), tablaPagos,
+            el('h2', { texto: 'Pagos', style: 'margin:.5rem 0 .5rem;font-size:1rem' }), tablaPagos, accionPago,
             el('h2', { texto: 'Historial', style: 'margin:1rem 0 .6rem;font-size:1rem' }), historial,
             el('div', { clase: 'campo', style: 'margin-top:1rem' },
               el('label', { for: 'nuevoEstado', texto: 'Estado del pedido' }), selector,
@@ -133,12 +172,16 @@
           .catch(() => historial.replaceChildren(el('li', { texto: 'No se pudo cargar el historial.' })));
 
         guardar.addEventListener('click', async () => {
-          if (selector.value === o.estado) return aviso('El estado no ha cambiado.', 'error');
+          // Solo se manda lo que cambió: un valor igual al que ya había no es un cambio.
+          const cambios = {};
+          if (selector.value !== o.estado) cambios.estado = selector.value;
+          if (selectorCanal && selectorCanal.value && selectorCanal.value !== o.canal) cambios.canal = selectorCanal.value;
+          if (!Object.keys(cambios).length) return aviso('No hay cambios para guardar.', 'error');
           guardar.disabled = true;
           try {
-            await pedir(`/api/order/${o.orden_id}`, { method: 'PUT', body: { estado: selector.value } });
-            o.estado = selector.value;
-            aviso('Estado actualizado.', 'ok');
+            await pedir(`/api/order/${o.orden_id}`, { method: 'PUT', body: cambios });
+            Object.assign(o, cambios);
+            aviso('Cambios guardados.', 'ok');
             ventana.close();
             filtrar();
           } catch (e) { aviso(e.message, 'error'); guardar.disabled = false; }
@@ -148,8 +191,8 @@
       function descargar() {
         if (!visibles.length) return aviso('No hay ventas para exportar con estos filtros.', 'error');
         const celda = (v) => { let t = String(v == null ? '' : v); if (/^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
-        const filas = [['Pedido', 'Fecha', 'Cliente', 'Prendas', 'Total', 'Estado']].concat(visibles.map((o) =>
-          [o.codigo_orden, o.fecha_orden ? new Date(o.fecha_orden).toISOString().slice(0, 10) : '', cliente(o), nombresPrendas(o).join(' | '), Number(o.total), o.estado]));
+        const filas = [['Pedido', 'Fecha', 'Cliente', 'Canal', 'Prendas', 'Total', 'Estado']].concat(visibles.map((o) =>
+          [o.codigo_orden, o.fecha_orden ? new Date(o.fecha_orden).toISOString().slice(0, 10) : '', cliente(o), Panel.nombreCanal(o.canal), nombresPrendas(o).join(' | '), Number(o.total), o.estado]));
         const blob = new Blob(['﻿' + filas.map((f) => f.map(celda).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
         const enlace = el('a', { href: URL.createObjectURL(blob), download: 'ventas.csv' });
         document.body.append(enlace);
@@ -158,14 +201,17 @@
         URL.revokeObjectURL(enlace.href);
       }
 
-      ['buscar', 'estado', 'desde', 'hasta'].forEach((id) => $(id).addEventListener(id === 'buscar' ? 'input' : 'change', filtrar));
+      $('canal').replaceChildren(el('option', { value: '', texto: 'Todos los canales' }),
+        ...Object.entries(Panel.CANALES).map(([clave, nombre]) => el('option', { value: clave, texto: nombre })),
+        el('option', { value: 'sin', texto: 'Sin canal' }));
+      ['buscar', 'estado', 'canal', 'desde', 'hasta'].forEach((id) => $(id).addEventListener(id === 'buscar' ? 'input' : 'change', filtrar));
       $('csv').addEventListener('click', descargar);
 
       (async function () {
         try {
           [ordenes, pagos] = await Promise.all([pedir('/api/order'), pedir('/api/payment')]);
           filtrar();
-        } catch (e) { aviso('No se pudieron cargar las ventas. Recarga la página.', 'error'); filaVacia($('cuerpo'), 7, 'No se pudieron cargar las ventas.'); }
+        } catch (e) { aviso('No se pudieron cargar las ventas. Recarga la página.', 'error'); filaVacia($('cuerpo'), 8, 'No se pudieron cargar las ventas.'); }
       })();
     })();
   </script>

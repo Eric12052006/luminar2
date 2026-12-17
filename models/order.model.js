@@ -61,6 +61,8 @@ module.exports = (sequelize, DataTypes) => {
             allowNull: false
         },
         vence_en: { type: DataTypes.DATE, allowNull: true },
+        // Por dónde entró la venta (utils/canales.js). Vacío en los pedidos anteriores: no se sabe y no se inventa.
+        canal: { type: DataTypes.STRING(20), allowNull: true },
         // Clave de un solo uso que manda el formulario: si el mismo envío llega dos veces, se devuelve el mismo pedido.
         // Su índice único se crea al arrancar (server.js), después de agregar la columna a las bases viejas.
         clave_unica: { type: DataTypes.STRING(64), allowNull: true },

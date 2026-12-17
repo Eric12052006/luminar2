@@ -98,6 +98,14 @@
     return el('span', { clase: `insignia ${clase}`, texto });
   }
 
+  // Por dónde entra una venta y con qué se paga. Son las mismas listas que usa el servidor (utils/canales.js);
+  // una prueba comprueba que coinciden. "web" lo pone el sistema: el personal solo elige los demás.
+  const CANALES = { web: 'Web', tienda: 'Tienda', whatsapp: 'WhatsApp', instagram: 'Instagram', telefono: 'Teléfono', otro: 'Otro' };
+  const CANALES_DEL_PERSONAL = ['tienda', 'whatsapp', 'instagram', 'telefono', 'otro'];
+  const METODOS_PAGO = ['Efectivo', 'Tarjeta', 'Transferencia', 'Nequi', 'Daviplata', 'Contra entrega', 'Otro'];
+  // Los pedidos anteriores a los canales no tienen ninguno: se muestran así, no se inventa uno.
+  const nombreCanal = (canal) => CANALES[canal] || 'Sin canal';
+
   function filaVacia(cuerpo, columnas, texto) {
     cuerpo.replaceChildren(el('tr', {}, el('td', { clase: 'vacio', colspan: columnas, texto })));
   }
@@ -193,7 +201,7 @@
     if (texto && texto.firstChild) texto.firstChild.nodeValue = nuevo;
   }
 
-  window.Panel = { ROL, rol, tiene, listo, el, pedir, mostrarNombre, aviso, confirmar, insignia, filaVacia, fecha, fechaHora, pesos: (n) => pesosFormato.format(Number(n) || 0) };
+  window.Panel = { ROL, rol, tiene, listo, el, pedir, mostrarNombre, aviso, confirmar, insignia, filaVacia, fecha, fechaHora, CANALES, CANALES_DEL_PERSONAL, METODOS_PAGO, nombreCanal, pesos: (n) => pesosFormato.format(Number(n) || 0) };
 
   if (![ROL.VENDEDOR, ROL.ADMIN].includes(rol)) { window.location.href = '/'; return; } // y listo no se resuelve: la página se va
   construir();

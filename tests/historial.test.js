@@ -99,16 +99,17 @@ describe('historial de un pedido', () => {
 
   test('los pagos aparecen en el historial', async () => {
     const id = (await comprar()).orden_id;
-    const pago = await cliente.post('/api/payment', { orden_id: id, metodo_pago: 'Transferencia' });
+    const pago = await cliente.post('/api/payment', { orden_id: id, metodo_pago: 'Por confirmar' });
     assert.equal(pago.s, 201, pago.texto);
-    const confirmado = await vendedor.put(`/api/payment/${pago.j.pago_id}`, { estado_pago: 'completado' });
+    const confirmado = await vendedor.put(`/api/payment/${pago.j.pago_id}`, { estado_pago: 'completado', metodo_pago: 'Transferencia' });
     assert.equal(confirmado.s, 200, confirmado.texto);
     const eventos = (await historial(cliente, id)).j;
     assert.deepEqual(eventos.map((e) => e.tipo), ['creado', 'pago', 'pago']);
     assert.match(eventos[1].mensaje, /Pago registrado/);
-    assert.match(eventos[1].detalle, /Transferencia/);
+    assert.match(eventos[1].detalle, /Por confirmar/);
     assert.match(eventos[1].detalle, /\$\s?40\.000/);
     assert.match(eventos[2].mensaje, /«pendiente».*«completado»/);
+    assert.match(eventos[2].detalle, /Transferencia/);
   });
 
   test('una venta de mostrador registrada por el personal queda como del personal', async () => {
