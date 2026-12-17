@@ -1,6 +1,7 @@
 // Categorías: una categoría con prendas no se puede borrar.
 const express = require('express');
 const router = express.Router();
+const { anotar, diferencias } = require('../utils/bitacora');
 
 module.exports = (models) => {
     const { Category, Product } = models;
@@ -54,6 +55,7 @@ module.exports = (models) => {
                 descripcion: textoLimpio(req.body.descripcion, 500) || null,
                 categoria_padre_id: padre.valor,
             });
+            await anotar(models, req, { accion: 'categoria.crear', entidad_id: category.categoria_id, resumen: `Creó la categoría ${category.nombre_categoria}`, detalle: diferencias('categoria', null, category.toJSON()) });
             res.status(201).json(category);
         } catch (error) { falla(res, 'Error al crear categoría', error); }
     });
@@ -76,7 +78,10 @@ module.exports = (models) => {
                 cambios.categoria_padre_id = padre.valor;
             }
             if (['activo', 'inactivo'].includes(req.body.estado)) cambios.estado = req.body.estado;
+            const antes = category.toJSON();
             await category.update(cambios);
+            const detalle = diferencias('categoria', antes, category.toJSON());
+            if (detalle) await anotar(models, req, { accion: 'categoria.editar', entidad_id: category.categoria_id, resumen: `Editó la categoría ${category.nombre_categoria}`, detalle });
             res.json(category);
         } catch (error) { falla(res, 'Error al actualizar categoría', error); }
     });
@@ -91,7 +96,9 @@ module.exports = (models) => {
             }
             const hijas = await Category.count({ where: { categoria_padre_id: category.categoria_id } });
             if (hijas) return res.status(409).json({ message: 'No se puede eliminar: tiene subcategorías.' });
+            const antes = category.toJSON();
             await category.destroy();
+            await anotar(models, req, { accion: 'categoria.eliminar', entidad_id: antes.categoria_id, resumen: `Eliminó la categoría ${antes.nombre_categoria}`, detalle: diferencias('categoria', antes, null) });
             res.json({ message: 'Categoría eliminada correctamente' });
         } catch (error) { falla(res, 'Error al eliminar categoría', error); }
     });

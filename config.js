@@ -33,4 +33,7 @@ module.exports = {
   VERIFICAR_CORREO: process.env.VERIFICAR_CORREO ? process.env.VERIFICAR_CORREO === 'si' : NODE_ENV === 'production',
   // Correo de la tienda: recibe el aviso de cada pedido nuevo hecho por un cliente (opcional).
   CORREO_TIENDA: process.env.CORREO_TIENDA || '',
+  // Fecha de la última actualización de las políticas de uso y de privacidad (la que muestran las dos páginas).
+  // Se guarda con cada aceptación. Si cambias el texto de las políticas, cambia esta fecha y la de las páginas.
+  VERSION_POLITICAS: '2026-12-15',
 };

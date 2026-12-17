@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Actividad | Luminar</title>
+  <link rel="stylesheet" href="/css/panel.css">
+</head>
+<body class="panel" data-pagina="actividad" data-titulo="Actividad" data-subtitulo="Quién cambió qué y cuándo en la tienda">
+  <main id="contenido">
+    <section class="herramientas">
+      <div class="filtro"><label for="fQue">Qué</label><select class="selector" id="fQue"></select></div>
+      <div class="filtro"><label for="fQuien">Quién</label><select class="selector" id="fQuien"><option value="">Todo el personal</option></select></div>
+      <div class="filtro"><label for="fDesde">Desde (fecha)</label><input class="entrada" type="date" id="fDesde"></div>
+      <div class="filtro"><label for="fHasta">Hasta (fecha)</label><input class="entrada" type="date" id="fHasta"></div>
+    </section>
+    <p class="cifra-nota" id="conteo" aria-live="polite"></p>
+
+    <div class="tabla-caja">
+      <table class="tabla">
+        <thead><tr><th>Quién y cuándo</th><th>Qué hizo</th><th>Cambios</th></tr></thead>
+        <tbody id="cuerpo"></tbody>
+      </table>
+    </div>
+    <div class="pie-lista"><button class="btn sec" type="button" id="masRegistros" hidden>Ver más</button></div>
+  </main>
+
+  <script src="/js/sesion.js"></script>
+  <script src="/js/shell.js"></script>
+  <script>
+    (async function () {
+      await Panel.listo;
+      const { el, pedir, pesos, aviso, filaVacia, fechaHora, nombreCanal } = Panel;
+      const $ = (id) => document.getElementById(id);
+      const POR_PAGINA = 50;
+      // Debe coincidir con las entidades de utils/bitacora.js.
+      const ENTIDADES = [['', 'Todo'], ['producto', 'Prendas'], ['categoria', 'Categorías'], ['pedido', 'Pedidos'], ['pago', 'Pagos'], ['usuario', 'Cuentas'], ['cliente', 'Clientes'], ['resena', 'Reseñas']];
+      const NOMBRE_ENTIDAD = { producto: 'Prenda', categoria: 'Categoría', pedido: 'Pedido', pago: 'Pago', usuario: 'Cuenta', cliente: 'Cliente', resena: 'Reseña' };
+      const COLOR_ACCION = { crear: 'ok', editar: 'espera', eliminar: 'error' };
+      const ETIQUETAS = {
+        nombre_producto: 'Nombre', precio: 'Precio', cantidad_stock: 'Unidades', categoria_id: 'Categoría n.º', estado: 'Estado', color: 'Color', talla: 'Tallas',
+        especificaciones: 'Especificaciones', descripcion: 'Descripción', imagenes: 'Foto', nombre_categoria: 'Nombre', categoria_padre_id: 'Categoría padre n.º',
+        codigo_orden: 'Pedido', cliente_id: 'Cliente n.º', canal: 'Canal de venta', total: 'Total', notas: 'Notas', direccion_envio: 'Dirección de envío',
+        fecha_entrega_estimada: 'Entrega estimada', codigo_pago: 'Pago', orden_id: 'Pedido n.º', monto: 'Monto', metodo_pago: 'Método de pago',
+        estado_pago: 'Estado del pago', referencia_transaccion: 'Referencia', nombre: 'Nombre', apellido: 'Apellido', rol_id: 'Acceso', permisos: 'Permisos',
+        correo_electronico: 'Correo', contrasena: 'Contraseña', telefono: 'Teléfono', direccion: 'Dirección', ciudad: 'Ciudad', codigo_postal: 'Código postal',
+        genero: 'Género', producto_id: 'Prenda n.º', calificacion: 'Calificación', comentario: 'Comentario',
+      };
+      const DINERO = new Set(['precio', 'total', 'monto']);
+      const ACCESO = { 1: 'Solo tienda', 2: 'Panel con permisos', 3: 'Administrador' };
+      let nombrePermiso = new Map();
+      let registros = [];
+      let total = 0;
+      let pagina = 1;
+      let consulta = 0; // para ignorar respuestas viejas si cambian los filtros rápido
+
+      function valor(campo, v) {
+        if (campo === 'permisos') {
+          if (v === null || v === undefined) return 'los predeterminados';
+          return Array.isArray(v) && v.length ? v.map((p) => nombrePermiso.get(p) || p).join(', ') : 'ninguno';
+        }
+        if (v === null || v === undefined || v === '') return 'vacío';
+        if (DINERO.has(campo)) return pesos(v);
+        if (campo === 'rol_id') return ACCESO[v] || `nivel ${v}`;
+        if (campo === 'canal') return nombreCanal(v);
+        return String(v);
+      }
+
+      // Lo que cambió, en frases: "Precio: de $20.000 a $25.000". Los datos privados solo avisan que cambiaron.
+      function cambios(detalle) {
+        if (!detalle || !Object.keys(detalle).length) return el('span', { clase: 'cifra-nota', texto: '—' });
+        return el('ul', { clase: 'cambios' }, Object.entries(detalle).map(([campo, c]) => {
+          let texto;
+          if (c.modificado) texto = 'cambió (no se muestra por privacidad)';
+          else if ('antes' in c && 'despues' in c) texto = `de ${valor(campo, c.antes)} a ${valor(campo, c.despues)}`;
+          else texto = valor(campo, 'despues' in c ? c.despues : c.antes);
+          return el('li', {}, el('strong', { texto: `${ETIQUETAS[campo] || campo}: ` }), el('span', { texto }));
+        }));
+      }
+
+      function pintar() {
+        const cuerpo = $('cuerpo');
+        const filtrado = ['fQue', 'fQuien', 'fDesde', 'fHasta'].some((id) => $(id).value);
+        if (!registros.length) {
+          filaVacia(cuerpo, 3, filtrado ? 'No hay actividad con esos filtros.' : 'Todavía no hay actividad. Aquí aparecerá lo que cambie el personal.');
+        } else {
+          cuerpo.replaceChildren(...registros.map((r) => el('tr', {},
+            el('td', { clase: 'largo' }, el('strong', { texto: r.quien }), el('div', { clase: 'cifra-nota', texto: fechaHora(r.fecha) })),
+            el('td', { clase: 'largo' },
+              el('span', { clase: `insignia ${COLOR_ACCION[r.accion.split('.')[1]] || 'info'}`, texto: NOMBRE_ENTIDAD[r.entidad] || r.entidad }),
+              el('div', { texto: r.resumen })),
+            el('td', { clase: 'largo' }, cambios(r.detalle)))));
+        }
+        $('conteo').textContent = total ? `Mostrando ${registros.length} de ${total} ${total === 1 ? 'anotación' : 'anotaciones'}, de la más reciente a la más antigua.` : '';
+        $('masRegistros').hidden = registros.length >= total;
+      }
+
+      async function cargar(desdeCero) {
+        const esta = ++consulta;
+        if (desdeCero) { pagina = 1; registros = []; }
+        const q = new URLSearchParams({ pagina, limite: POR_PAGINA });
+        for (const [id, parametro] of [['fQue', 'entidad'], ['fQuien', 'usuario_id'], ['fDesde', 'desde'], ['fHasta', 'hasta']]) {
+          if ($(id).value) q.set(parametro, $(id).value);
+        }
+        try {
+          const r = await pedir(`/api/bitacora?${q}`);
+          if (esta !== consulta) return;
+          total = r.total;
+          registros = registros.concat(r.registros);
+          pintar();
+        } catch (error) {
+          if (esta !== consulta) return;
+          aviso(error.message, 'error');
+          filaVacia($('cuerpo'), 3, 'No se pudo cargar la actividad. Recarga la página.');
+        }
+      }
+
+      $('fQue').replaceChildren(...ENTIDADES.map(([v, t]) => el('option', { value: v, texto: t })));
+      for (const id of ['fQue', 'fQuien', 'fDesde', 'fHasta']) $(id).addEventListener('change', () => cargar(true));
+      $('masRegistros').addEventListener('click', () => { pagina += 1; cargar(false); });
+
+      // Personal y nombres de permisos para los filtros y las frases; si fallan, la lista igual se puede leer.
+      try {
+        const [cuentas, catalogo] = await Promise.all([pedir('/api/user'), pedir('/api/user/permisos/catalogo')]);
+        nombrePermiso = new Map(catalogo.catalogo.map((p) => [p.clave, p.texto]));
+        $('fQuien').append(...cuentas.filter((u) => u.rol_id >= 2).map((u) => el('option', { value: u.usuario_id, texto: `${u.nombre} ${u.apellido || ''}`.trim() })));
+      } catch (_) { /* sin lista de personal el filtro "Quién" queda solo con "Todo el personal" */ }
+      cargar(true);
+    })();
+  </script>
+</body>
+</html>

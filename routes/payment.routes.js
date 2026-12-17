@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { entero } = require('../utils/valores');
 const { actorDe, registrar, pesos } = require('../utils/historial');
+const { anotar, diferencias } = require('../utils/bitacora');
 const { METODOS, POR_CONFIRMAR, metodoDe } = require('../utils/canales');
 const router = express.Router();
 
@@ -70,6 +71,8 @@ module.exports = (models) => {
                     referencia_transaccion: String(req.body.referencia_transaccion || '').slice(0, 100) || null
                 }, { transaction });
                 await registrar(models, { orden_id: orden.orden_id, tipo: 'pago', mensaje: 'Pago registrado', estado: orden.estado, detalle: [creado.metodo_pago || 'Sin método', pesos(creado.monto), creado.estado_pago].join(' · ') }, actorDe(req), transaction);
+                // El pago que deja un cliente al comprar no es una acción del personal; el que registra el personal sí.
+                if (!esCliente) await anotar(models, req, { accion: 'pago.crear', entidad_id: creado.pago_id, resumen: `Registró el pago ${creado.codigo_pago} del pedido ${orden.codigo_orden}`, detalle: diferencias('pago', null, creado.toJSON()) }, transaction);
                 return creado;
             });
             res.status(201).json(payment);
@@ -108,8 +111,11 @@ module.exports = (models) => {
             }
             const antes = payment.estado_pago;
             const metodoAntes = payment.metodo_pago;
+            const fotoAntes = payment.toJSON();
             await models.sequelize.transaction(async (transaction) => {
                 await payment.update(cambios, { transaction });
+                const detalle = diferencias('pago', fotoAntes, payment.toJSON());
+                if (detalle) await anotar(models, req, { accion: 'pago.editar', entidad_id: payment.pago_id, resumen: `Editó el pago ${payment.codigo_pago}`, detalle }, transaction);
                 // Un solo evento por cambio: si cambian el estado y el método a la vez, el método va en el detalle.
                 const cambioEstado = cambios.estado_pago && cambios.estado_pago !== antes;
                 const cambioMetodo = cambios.metodo_pago && cambios.metodo_pago !== metodoAntes;

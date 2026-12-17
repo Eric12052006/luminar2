@@ -12,6 +12,9 @@ const { tipoDe, guardarImagen, borrarImagen, MENSAJE_FORMATO } = require('../uti
 const { abrirSesion, cerrarSesion, revocar, leerToken } = require('../middleware/acceso');
 const { normalizarCorreo, correoValido, porCorreo } = require('../utils/correo');
 const { CATALOGO, PREDETERMINADOS, guardable, efectivos } = require('../utils/permisos');
+const { actorDe } = require('../utils/historial');
+const bitacora = require('../utils/bitacora');
+const consentimiento = require('../utils/consentimiento');
 
 const CLAVE_VALIDA = (c) => typeof c === 'string' && c.length >= 8 && c.length <= 128 && /[A-Za-z]/.test(c) && /\d/.test(c);
 const MENSAJE_CLAVE = 'La contraseña debe tener entre 8 y 128 caracteres, con letras y números';
@@ -114,27 +117,45 @@ module.exports = (models) => {
       // Un nivel de acceso que no existe dejaría la cuenta sin permisos: solo llega uno real (y únicamente de un administrador).
       if (rol_id && !(await Role.findByPk(rol_id))) return res.status(400).json({ message: 'El nivel de acceso elegido no existe' });
       if (req.body.permisos !== undefined && !Array.isArray(req.body.permisos)) return res.status(400).json({ message: 'Los permisos deben ser una lista' });
-      // Solo estos campos; el rol llega únicamente si quien crea la cuenta es administrador (lo filtra server.js).
-      const user = await User.create({
-        nombre,
-        apellido,
-        correo_electronico,
-        contrasena: await bcrypt.hash(contrasena, 10),
-        rol_id: rol_id || 1,
-        // Los permisos solo cuentan para el personal del panel (nivel 2); el filtro de server.js los quita si no escribe un administrador.
-        permisos: (rol_id || 1) === 2 ? guardable(req.body.permisos) : null,
-        fecha_registro: new Date(),
-        estado: 'activo',
-        // Quien se registra solo debe confirmar su correo; las cuentas que crea el personal quedan confirmadas.
-        correo_verificado: !(config.VERIFICAR_CORREO && !req.usuario),
+      // La cuenta, su ficha de cliente y la constancia de que aceptó las políticas se guardan juntas: o quedan las tres o ninguna.
+      const passwordHash = await bcrypt.hash(contrasena, 10);
+      const { user, ficha } = await sequelize.transaction(async (transaction) => {
+        // Solo estos campos; el rol llega únicamente si quien crea la cuenta es administrador (lo filtra server.js).
+        const user = await User.create({
+          nombre,
+          apellido,
+          correo_electronico,
+          contrasena: passwordHash,
+          rol_id: rol_id || 1,
+          // Los permisos solo cuentan para el personal del panel (nivel 2); el filtro de server.js los quita si no escribe un administrador.
+          permisos: (rol_id || 1) === 2 ? guardable(req.body.permisos) : null,
+          fecha_registro: new Date(),
+          estado: 'activo',
+          // Quien se registra solo debe confirmar su correo; las cuentas que crea el personal quedan confirmadas.
+          correo_verificado: !(config.VERIFICAR_CORREO && !req.usuario),
+        }, { transaction });
+        // La ficha de cliente se crea aquí cuando el formulario trae sus datos de contacto (sin sesión abierta todavía no podría crearla ella misma).
+        // Si la tienda ya tenía una ficha con ese correo, se usa esa.
+        let ficha = null;
+        if (user.rol_id === 1 && typeof req.body.telefono === 'string') {
+          ficha = await Client.findOne({ where: porCorreo(correo_electronico), transaction })
+            || await Client.create({ nombre, apellido, correo_electronico, telefono: recortar(req.body.telefono, 15) || null, direccion: recortar(req.body.direccion, 500) || null, fecha_registro: new Date() }, { transaction });
+        }
+        // Quien marcó la casilla al registrarse acepta por sí misma; si el personal crea la cuenta de un cliente y lo indica, queda dicho quién lo anotó.
+        if (user.rol_id === 1 && req.body.acepta_politicas === true) {
+          await consentimiento.registrar(models, {
+            usuario_id: user.usuario_id,
+            cliente_id: ficha ? ficha.cliente_id : null,
+            correo: correo_electronico,
+            origen: esPersonal ? 'mostrador' : 'registro',
+            responsable: esPersonal ? actorDe(req).responsable : null,
+          }, transaction);
+        }
+        if (esPersonal) {
+          await bitacora.anotar(models, req, { accion: 'usuario.crear', entidad_id: user.usuario_id, resumen: `Creó la cuenta de ${bitacora.nombreDe(user)}`, detalle: bitacora.diferencias('usuario', null, user.toJSON()) }, transaction);
+        }
+        return { user, ficha };
       });
-      // La ficha de cliente se crea aquí cuando el formulario trae sus datos de contacto (sin sesión abierta todavía no podría crearla ella misma).
-      // Si la tienda ya tenía una ficha con ese correo, se usa esa.
-      let ficha = null;
-      if (user.rol_id === 1 && typeof req.body.telefono === 'string') {
-        ficha = await Client.findOne({ where: porCorreo(correo_electronico) })
-          || await Client.create({ nombre, apellido, correo_electronico, telefono: recortar(req.body.telefono, 15) || null, direccion: recortar(req.body.direccion, 500) || null, fecha_registro: new Date() });
-      }
       const cliente_id = ficha ? ficha.cliente_id : undefined;
       if (!user.correo_verificado) {
         await enviarEnlaceDeConfirmacion(user);
@@ -219,7 +240,14 @@ module.exports = (models) => {
 
   router.get('/', async (req, res) => {
     try {
-      res.json((await User.findAll({ include: [{ model: Role, attributes: ['nombre_rol'] }], attributes: sinClave })).map(publico));
+      const cuentas = (await User.findAll({ include: [{ model: Role, attributes: ['nombre_rol'] }], attributes: sinClave })).map(publico);
+      // Qué políticas aceptó cada cliente (el personal no aplica). Una cuenta puede tener la aceptación en su ficha de cliente.
+      const fichas = await Client.findAll({ attributes: ['cliente_id', 'correo_electronico'], raw: true });
+      const fichaPorCorreo = new Map(fichas.map((f) => [normalizarCorreo(f.correo_electronico), f.cliente_id]));
+      const vigentes = await consentimiento.vigentesDe(models, cuentas.filter((c) => c.rol_id === 1).map((c) => ({
+        clave: c.usuario_id, usuario_id: c.usuario_id, cliente_id: fichaPorCorreo.get(normalizarCorreo(c.correo_electronico)) || null,
+      })));
+      res.json(cuentas.map((c) => (c.rol_id === 1 ? { ...c, consentimiento: vigentes.get(c.usuario_id) } : c)));
     } catch (error) {
       console.error('Error al obtener usuarios:', error);
       res.status(500).json({ message: 'Error al obtener usuarios' });
@@ -319,9 +347,17 @@ module.exports = (models) => {
         }
       }
 
+      const antes = user.toJSON();
       await sequelize.transaction(async (transaction) => {
         await user.update(cambios, { transaction });
         if (ficha && cambios.correo_electronico) await ficha.update({ correo_electronico: cambios.correo_electronico }, { transaction });
+        // Todo lo que hace el personal queda anotado. Un cliente en su propia cuenta solo deja huella si toca la seguridad (contraseña o correo).
+        const detalle = bitacora.diferencias('usuario', antes, user.toJSON());
+        const seguridad = !!detalle && ['contrasena', 'correo_electronico', 'rol_id', 'permisos', 'estado'].some((campo) => campo in detalle);
+        if (detalle && (bitacora.esPersonal(req) || seguridad)) {
+          const soloClave = Object.keys(detalle).join() === 'contrasena' && req.usuario.usuario_id === user.usuario_id;
+          await bitacora.anotar(models, req, { accion: 'usuario.editar', entidad_id: user.usuario_id, resumen: soloClave ? 'Cambió su contraseña' : `Editó la cuenta de ${bitacora.nombreDe(user)}`, detalle }, transaction);
+        }
       });
       // Al cambiar su propia contraseña se cierran las demás sesiones; esta se renueva para no sacar a la persona.
       if (cambios.contrasena && req.usuario.usuario_id === user.usuario_id) {
@@ -350,9 +386,11 @@ module.exports = (models) => {
       if (ventas) {
         return res.status(409).json({ message: `No se puede eliminar: registró ${ventas} ${ventas === 1 ? 'venta' : 'ventas'}. Desactiva la cuenta en su lugar.` });
       }
+      const antes = user.toJSON();
       await sequelize.transaction(async (transaction) => {
         const ficha = await Client.findOne({ where: porCorreo(user.correo_electronico), transaction });
         await user.destroy({ transaction });
+        await bitacora.anotar(models, req, { accion: 'usuario.eliminar', entidad_id: antes.usuario_id, resumen: `Eliminó la cuenta de ${bitacora.nombreDe(antes)}`, detalle: bitacora.diferencias('usuario', antes, null) }, transaction);
         await borrarImagen(models, user.imagen_perfil, transaction);
         // La ficha de cliente se va con la cuenta, salvo que tenga pedidos que conservar en el historial.
         if (ficha && !(await Order.count({ where: { cliente_id: ficha.cliente_id }, transaction }))) {

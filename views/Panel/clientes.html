@@ -15,7 +15,7 @@
 
     <div class="tabla-caja">
       <table class="tabla">
-        <thead><tr><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Género</th><th>Registro</th><th class="num">Pedidos</th><th class="num">Total comprado</th><th></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Género</th><th>Registro</th><th>Autorización de datos</th><th class="num">Pedidos</th><th class="num">Total comprado</th><th></th></tr></thead>
         <tbody id="cuerpo"></tbody>
       </table>
     </div>
@@ -38,8 +38,8 @@
         const texto = $('buscar').value.trim().toLowerCase();
         const lista = clientes.filter((c) => !texto || `${c.nombre} ${c.apellido} ${c.correo_electronico}`.toLowerCase().includes(texto));
         const cuerpo = $('cuerpo');
-        if (!clientes.length) return filaVacia(cuerpo, 8, 'Aún no hay clientes. Usa "Nuevo cliente" para registrar el primero.');
-        if (!lista.length) return filaVacia(cuerpo, 8, 'Ningún cliente coincide con la búsqueda.');
+        if (!clientes.length) return filaVacia(cuerpo, 9, 'Aún no hay clientes. Usa "Nuevo cliente" para registrar el primero.');
+        if (!lista.length) return filaVacia(cuerpo, 9, 'Ningún cliente coincide con la búsqueda.');
         cuerpo.replaceChildren(...lista.map((c) => {
           const compra = compras.get(c.cliente_id) || { pedidos: 0, total: 0 };
           return el('tr', {},
@@ -48,6 +48,7 @@
             el('td', { texto: c.telefono || '—' }),
             el('td', { texto: GENEROS[c.genero] || '—' }),
             el('td', { texto: fecha(c.fecha_registro) }),
+            el('td', {}, Panel.consentimiento(c.consentimiento)),
             el('td', { clase: 'num', texto: compra.pedidos }),
             el('td', { clase: 'num', texto: pesos(compra.total) }),
             el('td', {}, el('div', { clase: 'acciones' },
@@ -73,7 +74,7 @@
           dibujar();
         } catch (error) {
           aviso(error.message, 'error');
-          filaVacia($('cuerpo'), 8, 'No se pudieron cargar los clientes. Recarga la página.');
+          filaVacia($('cuerpo'), 9, 'No se pudieron cargar los clientes. Recarga la página.');
         }
       }
 
@@ -93,11 +94,14 @@
           direccion: el('input', { id: 'c_direccion', type: 'text', value: nuevo ? '' : c.direccion || '' }),
         };
         f.genero.value = nuevo ? '' : c.genero || '';
+        // Un cliente nuevo se crea con la autorización de sus datos confirmada por quien lo registra.
+        const autorizacion = nuevo ? Panel.casillaAutorizacion() : null;
         const formulario = el('form', { id: 'formCliente', novalidate: true }, el('div', { clase: 'campos' },
           campo('Nombre', f.nombre), campo('Apellido', f.apellido),
           campo('Correo electrónico', f.correo, true),
           campo('Teléfono', f.telefono), campo('Género', f.genero),
-          campo('Ciudad', f.ciudad), campo('Dirección', f.direccion)));
+          campo('Ciudad', f.ciudad), campo('Dirección', f.direccion),
+          autorizacion ? autorizacion.nodo : null));
         const guardar = el('button', { clase: 'btn', type: 'submit', form: 'formCliente', texto: nuevo ? 'Crear cliente' : 'Guardar cambios' });
         const v = el('dialog', { clase: 'ventana' },
           el('div', { clase: 'ventana__cabeza' }, el('h2', { texto: nuevo ? 'Nuevo cliente' : 'Editar cliente' }),
@@ -121,11 +125,12 @@
           if (!datos.nombre || !datos.apellido) return aviso('Escribe el nombre y el apellido.', 'error');
           if (!CORREO.test(datos.correo_electronico)) return aviso('Escribe un correo electrónico válido.', 'error');
           if (datos.telefono && !TELEFONO.test(datos.telefono)) return aviso('El teléfono debe tener entre 7 y 15 dígitos.', 'error');
+          if (nuevo && !autorizacion.marcada()) return aviso('Confirma que el cliente autoriza el uso de sus datos personales.', 'error');
           const genero = f.genero.value || null;
           guardar.disabled = true;
           try {
             if (nuevo) {
-              const creado = await pedir('/api/client', { method: 'POST', body: datos });
+              const creado = await pedir('/api/client', { method: 'POST', body: { ...datos, autoriza_datos: true } });
               // El servidor ignora ciudad y género al crear; se completan con una edición.
               if (genero || datos.ciudad) await pedir(`/api/client/${creado.cliente_id}`, { method: 'PUT', body: { ...datos, genero } });
             } else {

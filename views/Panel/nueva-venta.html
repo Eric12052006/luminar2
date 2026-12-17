@@ -188,12 +188,13 @@
         const campo = (id, etiqueta, tipo, requerido) => el('div', { clase: 'campo' },
           el('label', { for: id, texto: etiqueta + (requerido ? ' *' : '') }), el('input', { id, type: tipo || 'text', required: requerido }));
         const guardar = el('button', { clase: 'btn', type: 'button', texto: 'Guardar cliente' });
+        const autorizacion = Panel.casillaAutorizacion();
         const ventana = el('dialog', { clase: 'ventana' },
           el('div', { clase: 'ventana__cabeza' }, el('h2', { texto: 'Crear cliente' }),
             el('button', { clase: 'btn sec sm', type: 'button', texto: 'Cerrar', onclick: () => ventana.close() })),
           el('div', { clase: 'ventana__cuerpo' }, el('div', { clase: 'campos' },
             campo('cNombre', 'Nombre', 'text', true), campo('cApellido', 'Apellido', 'text', true),
-            campo('cCorreo', 'Correo electrónico', 'email', true), campo('cTelefono', 'Teléfono', 'tel', false))),
+            campo('cCorreo', 'Correo electrónico', 'email', true), campo('cTelefono', 'Teléfono', 'tel', false), autorizacion.nodo)),
           el('div', { clase: 'ventana__pie' },
             el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: () => ventana.close() }), guardar));
         ventana.addEventListener('close', () => ventana.remove());
@@ -203,9 +204,10 @@
         guardar.addEventListener('click', async () => {
           const v = (id) => ventana.querySelector('#' + id).value.trim();
           if (!v('cNombre') || !v('cApellido') || !v('cCorreo')) return aviso('Nombre, apellido y correo son obligatorios.', 'error');
+          if (!autorizacion.marcada()) return aviso('Confirma que el cliente autoriza el uso de sus datos personales.', 'error');
           guardar.disabled = true;
           try {
-            const nuevo = await pedir('/api/client', { method: 'POST', body: { nombre: v('cNombre'), apellido: v('cApellido'), correo_electronico: v('cCorreo'), telefono: v('cTelefono') || null } });
+            const nuevo = await pedir('/api/client', { method: 'POST', body: { nombre: v('cNombre'), apellido: v('cApellido'), correo_electronico: v('cCorreo'), telefono: v('cTelefono') || null, autoriza_datos: true } });
             const clientes = await pedir('/api/client');
             pintarClientes(clientes, nuevo.cliente_id);
             ventana.close();

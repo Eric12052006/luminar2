@@ -1,5 +1,6 @@
 const express = require('express');
 const { entero } = require('../utils/valores');
+const { anotar, diferencias } = require('../utils/bitacora');
 const router = express.Router();
 
 const PERSONAL = [2, 3];
@@ -79,7 +80,14 @@ module.exports = (models) => {
             if (!r) return res.status(404).json({ message: 'Reseña no encontrada' });
             const esPersonal = req.usuario && PERSONAL.includes(req.usuario.rol_id);
             if (!esPersonal && String(r.cliente_id) !== String(req.clienteId)) return res.status(403).json({ message: 'No puedes borrar esta reseña' });
+            // Solo la moderación (el personal borra la reseña de otra persona) queda en la bitácora; que la autora borre la suya no.
+            const moderacion = esPersonal && String(r.cliente_id) !== String(req.clienteId);
+            const antes = r.toJSON();
             await r.destroy();
+            if (moderacion) {
+                const prenda = await models.Product.findByPk(antes.producto_id, { attributes: ['nombre_producto'], raw: true });
+                await anotar(models, req, { accion: 'resena.eliminar', entidad_id: antes.resena_id, resumen: `Eliminó una reseña de la prenda ${prenda ? prenda.nombre_producto : `n.º ${antes.producto_id}`}`, detalle: diferencias('resena', antes, null) });
+            }
             res.json({ message: 'Reseña eliminada' });
         } catch (error) {
             res.status(500).json({ message: 'No se pudo eliminar la reseña' });

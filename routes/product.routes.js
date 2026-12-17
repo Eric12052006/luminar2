@@ -6,6 +6,7 @@ const subida = require('../middleware/subida');
 const { MAX_TALLAS, opciones, leerTallas, repartir, guardarTallas } = require('../utils/variantes');
 const { tipoDe, guardarImagen, borrarImagen, MENSAJE_FORMATO } = require('../utils/imagenes');
 const { actorDe } = require('../utils/historial');
+const { anotar, diferencias } = require('../utils/bitacora');
 const { registrarMovimiento } = require('../utils/inventario');
 
 // Solo estos campos se pueden escribir desde el formulario.
@@ -115,6 +116,7 @@ module.exports = (models) => {
         const imagenes = req.file ? await guardarImagen(models, req.file.buffer, transaction) : null;
         const nuevo = await Product.create({ ...campos, imagenes, fecha_creacion: new Date() }, { transaction });
         await guardarTallas(models, nuevo, mapa, transaction, { actor: actorDe(req), tipo: 'inicial', motivo: 'Stock inicial' });
+        await anotar(models, req, { accion: 'producto.crear', entidad_id: nuevo.producto_id, resumen: `Creó la prenda ${nuevo.nombre_producto}`, detalle: diferencias('producto', null, nuevo.toJSON()) }, transaction);
         return nuevo;
       });
       res.status(201).json(await leer(producto.producto_id));
@@ -159,11 +161,16 @@ module.exports = (models) => {
       ajustarEstado(campos, producto);
       // Si llega una imagen nueva se usa; si no, se conserva la actual.
       const anterior = producto.imagenes;
+      const antes = producto.toJSON();
       await sequelize.transaction(async (transaction) => {
         const imagenes = req.file ? await guardarImagen(models, req.file.buffer, transaction) : producto.imagenes;
         await producto.update({ ...campos, imagenes, fecha_modificacion: new Date() }, { transaction });
         if (mapa) await guardarTallas(models, producto, mapa, transaction, { actor: actorDe(req), tipo: 'ajuste', motivo: motivoStock || 'Ajuste manual' });
         if (req.file) await borrarImagen(models, anterior, transaction);
+        // Se compara con lo que quedó guardado (el total de unidades sale de las tallas).
+        const despues = await Product.findByPk(producto.producto_id, { transaction });
+        const detalle = diferencias('producto', antes, despues.toJSON());
+        if (detalle) await anotar(models, req, { accion: 'producto.editar', entidad_id: producto.producto_id, resumen: `Editó la prenda ${despues.nombre_producto}`, detalle }, transaction);
       });
       res.json(await leer(producto.producto_id));
     } catch (error) {
@@ -181,6 +188,7 @@ module.exports = (models) => {
       if (vendidas) {
         return res.status(409).json({ message: 'No se puede eliminar: ya tiene pedidos. Ponla en estado inactivo para ocultarla de la tienda.' });
       }
+      const antes = producto.toJSON();
       await sequelize.transaction(async (transaction) => {
         const donde = { where: { producto_id: producto.producto_id }, transaction };
         for (const v of await Variante.findAll(donde)) {
@@ -192,6 +200,7 @@ module.exports = (models) => {
         if (Review) await Review.destroy(donde);
         await producto.destroy({ transaction });
         await borrarImagen(models, producto.imagenes, transaction);
+        await anotar(models, req, { accion: 'producto.eliminar', entidad_id: antes.producto_id, resumen: `Eliminó la prenda ${antes.nombre_producto}`, detalle: diferencias('producto', antes, null) }, transaction);
       });
       res.json({ message: 'Producto eliminado correctamente' });
     } catch (error) {

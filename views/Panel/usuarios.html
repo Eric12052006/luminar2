@@ -16,7 +16,7 @@
       </div>
       <div class="tabla-caja">
         <table class="tabla">
-          <thead><tr><th>Nombre</th><th>Correo</th><th>Acceso</th><th>Permisos</th><th>Estado</th><th>Último acceso</th><th></th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Acceso</th><th>Permisos</th><th>Estado</th><th>Autorización de datos</th><th>Último acceso</th><th></th></tr></thead>
           <tbody id="cuerpoUsuarios"></tbody>
         </table>
       </div>
@@ -120,7 +120,7 @@
         const q = $('buscarUsuario').value.trim().toLowerCase();
         const lista = usuarios.filter((u) => `${u.nombre} ${u.apellido} ${u.correo_electronico}`.toLowerCase().includes(q));
         const cuerpo = $('cuerpoUsuarios');
-        if (!lista.length) return filaVacia(cuerpo, 7, usuarios.length ? 'Ningún usuario coincide con la búsqueda.' : 'Todavía no hay usuarios. Crea el primero con "Nuevo usuario".');
+        if (!lista.length) return filaVacia(cuerpo, 8, usuarios.length ? 'Ningún usuario coincide con la búsqueda.' : 'Todavía no hay usuarios. Crea el primero con "Nuevo usuario".');
         cuerpo.replaceChildren(...lista.map((u) => {
           const yo = u.usuario_id === miId;
           return el('tr', {},
@@ -129,6 +129,8 @@
             el('td', { texto: ACCESO[u.rol_id] || 'Sin acceso' }),
             el('td', { texto: resumenPermisos(u) }),
             el('td', {}, insignia(u.estado)),
+            // Solo las cuentas de clientes aceptan las políticas de la tienda; para el personal no aplica.
+            el('td', {}, u.rol_id === 1 ? Panel.consentimiento(u.consentimiento) : '—'),
             el('td', { texto: u.ultimo_acceso ? fecha(u.ultimo_acceso) : 'Nunca' }),
             el('td', {}, el('div', { clase: 'acciones' },
               el('button', { clase: 'btn sec sm', type: 'button', texto: 'Editar', onclick: () => formularioUsuario(u) }),

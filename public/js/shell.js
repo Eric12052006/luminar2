@@ -13,6 +13,7 @@
     { id: 'productos', texto: 'Productos', icono: 'fa-shirt', url: '/panel/productos', permiso: 'productos.ver' },
     { id: 'clientes', texto: 'Clientes', icono: 'fa-users', url: '/panel/clientes', permiso: 'clientes.ver' },
     { id: 'usuarios', texto: 'Usuarios', icono: 'fa-user-shield', url: '/panel/usuarios', permiso: 'usuarios.gestionar' },
+    { id: 'actividad', texto: 'Actividad', icono: 'fa-clock-rotate-left', url: '/panel/actividad', permiso: 'usuarios.gestionar' },
     { id: 'reportes', texto: 'Reportes', icono: 'fa-chart-line', url: '/panel/reportes', permiso: 'reportes.ver' },
     { id: 'perfil', texto: 'Mi perfil', icono: 'fa-circle-user', url: '/panel/perfil' },
   ];
@@ -105,6 +106,30 @@
   const METODOS_PAGO = ['Efectivo', 'Tarjeta', 'Transferencia', 'Nequi', 'Daviplata', 'Contra entrega', 'Otro'];
   // Los pedidos anteriores a los canales no tienen ninguno: se muestran así, no se inventa uno.
   const nombreCanal = (canal) => CANALES[canal] || 'Sin canal';
+
+  // Qué políticas aceptó una persona (la constancia que guarda el servidor). Quien existía antes de ese registro aparece
+  // "sin registro": no hay prueba de cuándo aceptó y no se inventa.
+  const ORIGEN_CONSENTIMIENTO = { registro: 'al registrarse', mostrador: 'en el mostrador', google: 'con Google' };
+  function consentimiento(c) {
+    if (!c) return el('span', { clase: 'insignia', texto: 'Sin registro' });
+    const donde = ORIGEN_CONSENTIMIENTO[c.origen] || c.origen;
+    const nota = `${fecha(c.aceptado_en)} · ${donde}${c.registrado_por ? ` (${c.registrado_por})` : ''}`;
+    return el('div', {},
+      el('span', { clase: `insignia ${c.vigente ? 'ok' : 'espera'}`, texto: c.vigente ? 'Autorizó' : 'Versión anterior' }),
+      el('div', { clase: 'cifra-nota', texto: c.vigente ? nota : `${nota} · políticas del ${c.version}` }));
+  }
+
+  // Casilla que marca el personal al crear un cliente en el mostrador: esa persona autorizó el uso de sus datos.
+  // El servidor no crea al cliente sin ella y anota quién la confirmó.
+  function casillaAutorizacion() {
+    const caja = el('input', { type: 'checkbox', id: `autoriza${Math.random().toString(36).slice(2, 7)}` });
+    const nodo = el('div', { clase: 'campo ancho' },
+      el('label', { clase: 'permiso', for: caja.id }, caja,
+        el('span', {}, 'El cliente autoriza el uso de sus datos personales según la ',
+          el('a', { href: '/privacy-policy', target: '_blank', rel: 'noopener', texto: 'política de privacidad' }),
+          '. Queda anotado quién lo confirmó.')));
+    return { nodo, marcada: () => caja.checked };
+  }
 
   function filaVacia(cuerpo, columnas, texto) {
     cuerpo.replaceChildren(el('tr', {}, el('td', { clase: 'vacio', colspan: columnas, texto })));
@@ -201,7 +226,7 @@
     if (texto && texto.firstChild) texto.firstChild.nodeValue = nuevo;
   }
 
-  window.Panel = { ROL, rol, tiene, listo, el, pedir, mostrarNombre, aviso, confirmar, insignia, filaVacia, fecha, fechaHora, CANALES, CANALES_DEL_PERSONAL, METODOS_PAGO, nombreCanal, pesos: (n) => pesosFormato.format(Number(n) || 0) };
+  window.Panel = { ROL, rol, tiene, listo, el, pedir, mostrarNombre, aviso, confirmar, insignia, filaVacia, fecha, fechaHora, consentimiento, casillaAutorizacion, CANALES, CANALES_DEL_PERSONAL, METODOS_PAGO, nombreCanal, pesos: (n) => pesosFormato.format(Number(n) || 0) };
 
   if (![ROL.VENDEDOR, ROL.ADMIN].includes(rol)) { window.location.href = '/'; return; } // y listo no se resuelve: la página se va
   construir();

@@ -5,6 +5,7 @@ const { sincronizar, varianteDe, resolverTalla, devolverStock: devolverUnidades 
 const { limiteDePago } = require('../utils/vencimiento');
 const { avisarPedido } = require('../utils/avisosPedido');
 const { actorDe, registrar, listar, mensajeEstado, mensajeCreado } = require('../utils/historial');
+const { anotar, diferencias } = require('../utils/bitacora');
 const { registrarMovimiento } = require('../utils/inventario');
 const { CANALES, CANAL_POR_DEFECTO, canalDelPersonal } = require('../utils/canales');
 const express = require('express');
@@ -189,6 +190,8 @@ module.exports = (models) => {
             const actor = actorDe(req);
             await registrar(models, { orden_id: newOrder.orden_id, tipo: 'creado', mensaje: mensajeCreado(actor), estado }, actor, transaction);
             for (const m of movimientos) await registrarMovimiento(models, { ...m, orden_id: newOrder.orden_id }, actor, transaction);
+            // Las compras de los clientes en la web no son acciones del personal: solo las ventas de mostrador quedan en la bitácora.
+            if (!esCliente) await anotar(models, req, { accion: 'pedido.crear', entidad_id: newOrder.orden_id, resumen: `Registró la venta ${newOrder.codigo_orden}`, detalle: diferencias('pedido', null, newOrder.toJSON()) }, transaction);
 
             await transaction.commit();
             res.status(201).json(newOrder);
@@ -306,7 +309,10 @@ module.exports = (models) => {
             if (cambios.canal !== undefined && cambios.canal !== order.canal) anotaciones.push({ tipo: 'edicion', mensaje: `Se cambió el canal de venta a ${CANALES[cambios.canal]}` });
             if (cambios.direccion_envio !== undefined && cambios.direccion_envio !== order.direccion_envio) anotaciones.push({ tipo: 'edicion', mensaje: 'Se actualizó la dirección de envío' });
             if (cambioFechas) anotaciones.push({ tipo: 'edicion', mensaje: 'Se actualizaron las fechas de entrega' });
+            const fotoAntes = order.toJSON();
             await order.update(cambios, { transaction });
+            const detalle = diferencias('pedido', fotoAntes, order.toJSON());
+            if (detalle) await anotar(models, req, { accion: 'pedido.editar', entidad_id: order.orden_id, resumen: `Editó el pedido ${order.codigo_orden}`, detalle }, transaction);
             for (const nota of anotaciones) await registrar(models, { orden_id: order.orden_id, estado: order.estado, ...nota }, actorDe(req), transaction);
             await transaction.commit();
             res.json(order);
@@ -328,7 +334,10 @@ module.exports = (models) => {
             for (const modelo of [OrderDetail, Payment, HistorialPedido]) {
                 if (modelo) await modelo.destroy({ where: { orden_id: order.orden_id }, transaction });
             }
+            // Eliminar un pedido borra su historial: la bitácora conserva quién lo hizo y qué pedido era.
+            const fotoAntes = order.toJSON();
             await order.destroy({ transaction });
+            await anotar(models, req, { accion: 'pedido.eliminar', entidad_id: fotoAntes.orden_id, resumen: `Eliminó el pedido ${fotoAntes.codigo_orden}`, detalle: diferencias('pedido', fotoAntes, null) }, transaction);
             await transaction.commit();
             res.json({ message: 'Orden eliminada correctamente' });
         } catch (error) {

@@ -142,6 +142,8 @@ const permisos = {
   '/api/product': porMetodo(abierto, acceso.permiso('productos.editar')),
   // Movimientos de inventario: solo lectura, para quien puede ver el inventario.
   '/api/inventario': acceso.permiso('productos.ver'),
+  // Bitácora de cambios: solo la lee el administrador.
+  '/api/bitacora': acceso.administrador,
   '/api/category': porMetodo(abierto, acceso.permiso('productos.editar')),
   // Clientes: el personal necesita el permiso que corresponda; un cliente solo toca su propia ficha.
   '/api/client': (req, res, next) => {
@@ -238,6 +240,7 @@ const panelConPermiso = {
 };
 const panelAdmin = {
   '/panel/usuarios': 'Panel/usuarios.html',
+  '/panel/actividad': 'Panel/actividad.html',
 };
 const publicarPantallas = (rutas, guardia) => {
   for (const [ruta, archivo] of Object.entries(rutas)) {

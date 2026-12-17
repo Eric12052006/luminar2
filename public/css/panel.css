@@ -180,3 +180,9 @@ dialog.ventana::backdrop { background: rgba(43,27,36,.45); }
 /* Movimientos de inventario: el signo (+ / −) también indica si entran o salen unidades, no solo el color */
 .mov--entra { color: var(--verde); font-weight: 600; }
 .mov--sale { color: var(--rojo); font-weight: 600; }
+
+/* Actividad: lo que cambió en cada anotación, y el botón para ver más */
+.cambios { list-style: none; margin: 0; padding: 0; display: grid; gap: .2rem; font-size: .85rem; }
+.cambios strong { font-weight: 500; color: var(--tinta-suave); }
+.tabla td .insignia + div { margin-top: .25rem; }
+.pie-lista { display: flex; justify-content: center; padding-top: 1rem; }
