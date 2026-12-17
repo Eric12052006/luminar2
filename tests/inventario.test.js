@@ -2,7 +2,6 @@
 // Movimientos de inventario: cada entrada o salida de unidades queda anotada (prenda, talla, cuántas, cuántas quedan,
 // motivo, pedido y quién). Para cada talla, la suma de sus movimientos es siempre igual al stock que tiene.
 
-delete process.env.ZONA_HORARIA; // las pruebas fijan la zona de Colombia
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -337,6 +337,7 @@
         </main>
     </div>
 
+    <script src="/js/fechas.js"></script>
     <script>
         // Recuperar el usuario_id del localStorage
         var usuarioId = localStorage.getItem('usuario_id');
@@ -361,8 +362,8 @@
                     document.getElementById('nombre').value = usuario.nombre;
                     document.getElementById('apellido').value = usuario.apellido;
                     document.getElementById('correo_electronico').value = usuario.correo_electronico;
-                    document.getElementById('fecha_registro').value = formatDate(new Date(usuario.fecha_registro));
-                    document.getElementById('ultimo_acceso').value = formatDate(new Date(usuario.ultimo_acceso));
+                    document.getElementById('fecha_registro').value = formatDate(usuario.fecha_registro);
+                    document.getElementById('ultimo_acceso').value = formatDate(usuario.ultimo_acceso);
 
                     // Datos de contacto y envío: viven en la ficha de cliente de la cuenta.
                     const clienteId = localStorage.getItem('cliente_id');
@@ -504,18 +505,17 @@
             }
     
             // Formato de fecha para mostrar en el formulario
+            // Siempre en la hora de Colombia; si no hay fecha (por ejemplo, nunca ha iniciado sesión) muestra un guion.
             function formatDate(date) {
-                const opciones = {
-                    timeZone: 'America/Bogota',
+                return Fechas.formatear(date, {
                     year: 'numeric',
                     month: '2-digit',
                     day: '2-digit',
                     hour: '2-digit',
                     minute: '2-digit',
                     second: '2-digit',
-                    hour12: false
-                };
-                return new Date(date).toLocaleString('es-ES', opciones).replace(',', '');
+                    hourCycle: 'h23'
+                }).replace(',', '');
             }
     
             // Función para previsualizar la imagen

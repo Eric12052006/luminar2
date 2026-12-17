@@ -135,17 +135,14 @@
     cuerpo.replaceChildren(el('tr', {}, el('td', { clase: 'vacio', colspan: columnas, texto })));
   }
 
+  // Las fechas siempre se escriben en la hora de Colombia, esté donde esté quien abre el panel (ver /js/fechas.js).
   function fecha(valor) {
-    if (!valor) return '—';
-    const d = new Date(valor);
-    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+    return Fechas.formatear(valor, { day: '2-digit', month: 'short', year: 'numeric' });
   }
 
   // Fecha con hora, para historiales y registros de actividad.
   function fechaHora(valor) {
-    if (!valor) return '—';
-    const d = new Date(valor);
-    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return Fechas.formatear(valor, { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
 
   function construir() {

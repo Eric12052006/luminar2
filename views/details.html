@@ -304,6 +304,7 @@
 
     <!-- Scripts -->
     <script src="/js/tienda-ui.js"></script>
+    <script src="/js/fechas.js"></script>
     <script>
     (function () {
         'use strict';
@@ -339,7 +340,7 @@
         };
         const fechaLarga = (f) => {
             const d = new Date(f);
-            return isNaN(d) ? '' : d.toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' });
+            return isNaN(d) ? '' : Fechas.formatear(d, { year: 'numeric', month: 'long', day: 'numeric' });
         };
         const limpiar = (nodo) => { while (nodo.firstChild) nodo.removeChild(nodo.firstChild); };
         const mostrarError = (e) => aviso(e && e.message ? e.message : 'No se pudo completar la acción', 'error');

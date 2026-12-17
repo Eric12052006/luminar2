@@ -47,6 +47,7 @@
   </main>
 
   <script src="/js/sesion.js"></script>
+  <script src="/js/fechas.js"></script>
   <script src="/js/shell.js"></script>
   <script>
     (async function () {
@@ -57,9 +58,6 @@
       const graficos = {};
       let ordenes = [], pagos = [], clientes = [], productos = [];
 
-      const aISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const claveMes = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const etiquetaMes = (d) => d.toLocaleDateString('es-CO', { month: 'short', year: '2-digit' });
       const fechaDe = (o) => new Date(o.fecha_orden);
 
       // Dibuja un gráfico o, si no hay datos, un mensaje en su lugar.
@@ -74,26 +72,12 @@
       const sinLeyenda = { legend: { display: false } };
       const ejes = { y: { beginAtZero: true, ticks: { precision: 0 } } };
 
-      function rango() {
-        const desde = $('desde').value ? new Date(`${$('desde').value}T00:00:00`) : null;
-        const hasta = $('hasta').value ? new Date(`${$('hasta').value}T23:59:59`) : null;
-        return { desde, hasta };
-      }
-      const enRango = (fecha, { desde, hasta }) => {
-        const t = new Date(fecha);
-        if (Number.isNaN(t.getTime())) return false;
-        return (!desde || t >= desde) && (!hasta || t <= hasta);
-      };
+      // Los días elegidos arriba (AAAA-MM-DD; vacío = sin límite). Siempre se comparan como días de Colombia.
+      const rango = () => ({ desde: $('desde').value, hasta: $('hasta').value });
+      const enRango = (fecha, { desde, hasta }) => Fechas.enRango(fecha, desde, hasta);
 
       // Lista de meses entre dos fechas (máximo 60 para no desbordar el gráfico).
-      function mesesDelRango(desde, hasta, fallas) {
-        const inicio = desde || (fallas.length ? new Date(Math.min(...fallas)) : new Date());
-        const fin = hasta || new Date();
-        const lista = [];
-        let f = new Date(inicio.getFullYear(), inicio.getMonth(), 1);
-        while (f <= fin && lista.length < 60) { lista.push({ clave: claveMes(f), etiqueta: etiquetaMes(f), valor: 0 }); f = new Date(f.getFullYear(), f.getMonth() + 1, 1); }
-        return lista;
-      }
+      const mesesDelRango = (desde, hasta, instantes) => Fechas.mesesDelRango(desde, hasta, instantes.length ? Math.min(...instantes) : undefined);
 
       function filtradas() {
         const r = rango();
@@ -113,7 +97,7 @@
 
         // Ventas por mes
         const meses = mesesDelRango(r.desde, r.hasta, validas.map((o) => fechaDe(o).getTime()));
-        for (const o of validas) { const m = meses.find((x) => x.clave === claveMes(fechaDe(o))); if (m) m.valor += Number(o.total); }
+        for (const o of validas) { const m = meses.find((x) => x.clave === Fechas.mesLocal(fechaDe(o))); if (m) m.valor += Number(o.total); }
         dibujar('gMes', validas.length > 0, 'No hay ventas en estas fechas.', {
           type: 'line',
           data: { labels: meses.map((m) => m.etiqueta), datasets: [{ data: meses.map((m) => m.valor), borderColor: COLORES[0], backgroundColor: 'rgba(214,38,111,.1)', fill: true, tension: .3 }] },
@@ -175,7 +159,7 @@
         // Clientes nuevos por mes
         const nuevos = clientes.filter((c) => enRango(c.fecha_registro, r));
         const mesesC = mesesDelRango(r.desde, r.hasta, nuevos.map((c) => new Date(c.fecha_registro).getTime()));
-        for (const c of nuevos) { const m = mesesC.find((x) => x.clave === claveMes(new Date(c.fecha_registro))); if (m) m.valor += 1; }
+        for (const c of nuevos) { const m = mesesC.find((x) => x.clave === Fechas.mesLocal(new Date(c.fecha_registro))); if (m) m.valor += 1; }
         dibujar('gClientes', nuevos.length > 0, 'No se registraron clientes en estas fechas.', {
           type: 'bar',
           data: { labels: mesesC.map((m) => m.etiqueta), datasets: [{ data: mesesC.map((m) => m.valor), backgroundColor: COLORES[1], borderRadius: 6 }] },
@@ -207,7 +191,7 @@
         for (const p of pagos) metodoDe.set(p.orden_id, p.metodo_pago || '');
         const filas = [['Pedido', 'Fecha', 'Cliente', 'Canal', 'Estado', 'Prendas', 'Método de pago', 'Total']];
         for (const o of [...delPeriodo].sort((a, b) => fechaDe(a) - fechaDe(b))) {
-          filas.push([o.codigo_orden, aISO(fechaDe(o)), o.Client ? `${o.Client.nombre} ${o.Client.apellido}` : '', Panel.nombreCanal(o.canal),
+          filas.push([o.codigo_orden, Fechas.diaDe(o.fecha_orden), o.Client ? `${o.Client.nombre} ${o.Client.apellido}` : '', Panel.nombreCanal(o.canal),
             o.estado, (o.Detalles || []).reduce((a, d) => a + (d.cantidad || 0), 0), metodoDe.get(o.orden_id) || '', Number(o.total)]);
         }
         const csv = '﻿' + filas.map((f) => f.map(celda).join(';')).join('\r\n');
@@ -218,9 +202,8 @@
         URL.revokeObjectURL(enlace.href);
       }
 
-      const hoy = new Date();
-      $('hasta').value = aISO(hoy);
-      $('desde').value = aISO(new Date(hoy.getFullYear(), hoy.getMonth() - 11, 1));
+      $('hasta').value = Fechas.hoy();
+      $('desde').value = `${Fechas.sumarMeses(Fechas.mesLocal(new Date()), -11)}-01`;
       $('aplicar').addEventListener('click', () => {
         if ($('desde').value && $('hasta').value && $('desde').value > $('hasta').value) { aviso('La fecha "Desde" no puede ser posterior a "Hasta".', 'error'); return; }
         pintar();

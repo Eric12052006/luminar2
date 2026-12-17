@@ -29,6 +29,7 @@
   </main>
 
   <script src="/js/sesion.js"></script>
+  <script src="/js/fechas.js"></script>
   <script src="/js/shell.js"></script>
   <script>
     (async function () {
@@ -57,12 +58,12 @@
         const q = $('buscar').value.trim().toLowerCase();
         const estado = $('estado').value;
         const canal = $('canal').value;
-        const desde = $('desde').value ? new Date($('desde').value + 'T00:00:00').getTime() : null;
-        const hasta = $('hasta').value ? new Date($('hasta').value + 'T23:59:59').getTime() : null;
+        const desde = $('desde').value;
+        const hasta = $('hasta').value;
         visibles = ordenes.filter((o) =>
           (!estado || o.estado === estado) &&
           (!canal || (canal === 'sin' ? !o.canal : o.canal === canal)) &&
-          (desde === null || tiempo(o) >= desde) && (hasta === null || tiempo(o) <= hasta) &&
+          (!desde && !hasta || Fechas.enRango(o.fecha_orden, desde, hasta)) &&
           (!q || [o.codigo_orden, cliente(o), ...nombresPrendas(o)].join(' ').toLowerCase().includes(q)))
           .sort((a, b) => tiempo(b) - tiempo(a));
         pintar();
@@ -192,7 +193,7 @@
         if (!visibles.length) return aviso('No hay ventas para exportar con estos filtros.', 'error');
         const celda = (v) => { let t = String(v == null ? '' : v); if (/^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
         const filas = [['Pedido', 'Fecha', 'Cliente', 'Canal', 'Prendas', 'Total', 'Estado']].concat(visibles.map((o) =>
-          [o.codigo_orden, o.fecha_orden ? new Date(o.fecha_orden).toISOString().slice(0, 10) : '', cliente(o), Panel.nombreCanal(o.canal), nombresPrendas(o).join(' | '), Number(o.total), o.estado]));
+          [o.codigo_orden, Fechas.diaDe(o.fecha_orden), cliente(o), Panel.nombreCanal(o.canal), nombresPrendas(o).join(' | '), Number(o.total), o.estado]));
         const blob = new Blob(['﻿' + filas.map((f) => f.map(celda).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
         const enlace = el('a', { href: URL.createObjectURL(blob), download: 'ventas.csv' });
         document.body.append(enlace);

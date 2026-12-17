@@ -181,6 +181,7 @@
     <!-- Orders Functionality Script -->
     <script src="/js/sesion.js"></script>
     <script src="/js/tienda-ui.js"></script>
+    <script src="/js/fechas.js"></script>
     <script>
         (function () {
             const { el, aviso, pedir, contadores, pesos } = window.Tienda;
@@ -192,7 +193,7 @@
                 if (String(o.estado).toLowerCase() !== 'pendiente' || !o.vence_en) return null;
                 const f = new Date(o.vence_en);
                 if (isNaN(f)) return null;
-                const texto = f.toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+                const texto = Fechas.formatear(f, { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
                 return el('small', { clase: 'plazo', texto: `Paga antes del ${texto} o se cancela` });
             }
 
@@ -204,12 +205,12 @@
 
             function fechaLegible(valor) {
                 const f = new Date(valor);
-                return isNaN(f) ? '' : f.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+                return isNaN(f) ? '' : Fechas.formatear(f, { day: 'numeric', month: 'long', year: 'numeric' });
             }
 
             function fechaHora(valor) {
                 const f = new Date(valor);
-                return isNaN(f) ? '' : f.toLocaleString('es-CO', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+                return isNaN(f) ? '' : Fechas.formatear(f, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
             }
 
             // La línea de tiempo es un extra: si no carga, el detalle del pedido se ve igual.

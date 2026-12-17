@@ -2,6 +2,7 @@
 // la tienda recibe un aviso de cada pedido nuevo hecho por un cliente (si CORREO_TIENDA está configurado).
 const config = require('../config');
 const { enviarCorreo, escapar, baseUrl } = require('./envios');
+const { formatear } = require('./fechas');
 
 const pesos = (n) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(n) || 0);
 
@@ -43,7 +44,7 @@ async function avisarPedido(models, ordenId, motivo) {
     const nombre = cliente ? cliente.nombre : '';
     const { html, texto } = detalle(orden);
     const plazo = motivo === 'creado' && orden.vence_en
-      ? ` Tienes hasta el ${new Date(orden.vence_en).toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' })} (hora de Colombia) para pagar; después se cancela solo.` : '';
+      ? ` Tienes hasta el ${formatear(orden.vence_en, { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })} (hora de Colombia) para pagar; después se cancela solo.` : '';
     if (cliente && cliente.correo_electronico) {
       await enviarCorreo({
         para: cliente.correo_electronico,

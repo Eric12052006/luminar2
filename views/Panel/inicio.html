@@ -37,6 +37,7 @@
   </main>
 
   <script src="/js/sesion.js"></script>
+  <script src="/js/fechas.js"></script>
   <script src="/js/shell.js"></script>
   <script>
     (async function () {
@@ -44,7 +45,6 @@
       const { el, pedir, pesos, insignia, filaVacia } = Panel;
       const $ = (id) => document.getElementById(id);
       const ROSA = '#D6266F';
-      const clave = (f) => `${f.getFullYear()}-${f.getMonth()}`;
       // Cada cifra solo se pide y se muestra si la cuenta tiene el permiso que la respalda.
       const verVentas = Panel.tiene('ventas.ver') || Panel.tiene('reportes.ver');
       const verClientes = Panel.tiene('clientes.ver') || verVentas || Panel.tiene('ventas.crear');
@@ -57,12 +57,9 @@
         const validas = ordenes.filter((o) => o.estado !== 'cancelada');
         const fechaDe = (o) => new Date(o.fecha_orden || Date.now());
 
-        const meses = [];
-        for (let i = 5; i >= 0; i--) {
-          const f = new Date(new Date().getFullYear(), new Date().getMonth() - i, 1);
-          meses.push({ clave: clave(f), etiqueta: f.toLocaleDateString('es-CO', { month: 'short' }), total: 0 });
-        }
-        for (const o of validas) { const m = meses.find((x) => x.clave === clave(fechaDe(o))); if (m) m.total += Number(o.total); }
+        const esteMes = Fechas.mesLocal(new Date());
+        const meses = Fechas.mesesEntre(Fechas.sumarMeses(esteMes, -5), esteMes).map((clave) => ({ clave, etiqueta: Fechas.etiquetaMes(clave, false), total: 0 }));
+        for (const o of validas) { const m = meses.find((x) => x.clave === Fechas.mesLocal(fechaDe(o))); if (m) m.total += Number(o.total); }
 
         $('totalVentas').textContent = pesos(validas.reduce((s, o) => s + Number(o.total), 0));
         const [anterior, actual] = [meses[4].total, meses[5].total];
