@@ -45,6 +45,12 @@
 .dx-opciones > :nth-child(n+3) { grid-column: 1 / -1; }
 .linea__opciones .linea__opcion { margin: 0; }
 
+/* ---------- Tarjetas: sin hueco cuando no hay reseñas, y cantidad a lo ancho con el número centrado ---------- */
+.lt-card .lt-resena:empty { display: none; }
+.lt-cant .t-cantidad, .linea .t-cantidad { display: flex; width: 100%; }
+.lt-cant .t-cantidad button, .linea .t-cantidad button { flex: none; }
+.lt-cant .t-cantidad input, .linea .t-cantidad input { flex: 1; width: auto; min-width: 0; }
+
 /* ---------- Adaptación a pantallas ---------- */
 img, svg, video { max-width: 100%; }
 table { max-width: 100%; }

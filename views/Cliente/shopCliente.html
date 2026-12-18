@@ -236,7 +236,8 @@
         if (o.deseo) {
             btnDeseo = iconoBtn('wishlist_btn lt-deseo' + (o.enLista ? ' activo' : ''), ICONO_CORAZON, 'Guardar en lista de deseos',
                 { 'aria-pressed': o.enLista ? 'true' : 'false', onclick: () => o.alDeseo(btnDeseo) });
-            acciones.append(btnDeseo);
+            // Con el botón de icono: deseo a la izquierda y carrito a la derecha.
+            if (o.principal) acciones.append(btnDeseo); else acciones.prepend(btnDeseo);
         }
         if (o.quitar) {
             acciones.append(iconoBtn('wishlist_btn lt-quitar', ICONO_PAPELERA, 'Quitar de la lista de deseos', { onclick: () => o.alQuitar() }));
