@@ -13,11 +13,9 @@
         <h2>Mis datos</h2>
         <form id="formPerfil" novalidate>
           <div class="campos">
-            <div class="campo ancho" id="zonaFoto"></div>
             <div class="campo"><label for="pNombre">Nombre</label><input id="pNombre" type="text" maxlength="100" required></div>
             <div class="campo"><label for="pApellido">Apellido</label><input id="pApellido" type="text" maxlength="100"></div>
             <div class="campo ancho"><label for="pCorreo">Correo electrónico</label><input id="pCorreo" type="email" maxlength="100" required></div>
-            <div class="campo ancho"><label for="pFoto">Foto de perfil</label><input id="pFoto" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><small>JPG, PNG, WEBP o GIF, de hasta 3 MB.</small></div>
             <div class="campo"><label for="pRol">Acceso</label><input id="pRol" type="text" readonly></div>
             <div class="campo"><label for="pRegistro">Cuenta creada el</label><input id="pRegistro" type="text" readonly></div>
           </div>
@@ -56,13 +54,6 @@
       const id = localStorage.getItem('usuario_id');
       let usuario = null;
 
-      function pintarFoto() {
-        const inicial = (usuario.nombre || '?').charAt(0).toUpperCase();
-        $('zonaFoto').replaceChildren(usuario.imagen_perfil
-          ? el('img', { clase: 'foto-perfil', src: usuario.imagen_perfil, alt: 'Tu foto de perfil' })
-          : el('span', { clase: 'avatar foto-perfil grande', texto: inicial }));
-      }
-
       function pintar() {
         $('pNombre').value = usuario.nombre || '';
         $('pApellido').value = usuario.apellido || '';
@@ -70,7 +61,6 @@
         const permisos = Array.isArray(usuario.permisos) ? usuario.permisos.length : 0;
         $('pRol').value = usuario.rol_id === Panel.ROL.ADMIN ? 'Administrador (todos los permisos)' : `Personal del panel (${permisos} ${permisos === 1 ? 'permiso' : 'permisos'})`;
         $('pRegistro').value = fecha(usuario.fecha_registro);
-        pintarFoto();
       }
 
       async function cargar() {
@@ -93,23 +83,9 @@
         const boton = $('guardarPerfil');
         boton.disabled = true;
         try {
-          const archivo = $('pFoto').files[0];
-          if (archivo) {
-            if (archivo.size > 3 * 1024 * 1024) throw new Error('La foto pesa más de 3 MB.');
-            const datos = new FormData();
-            datos.append('profilePhoto', archivo);
-            const resp = await fetch(`/api/user/upload-photo/${id}`, { method: 'POST', body: datos });
-            if (!resp.ok) {
-              const cuerpo = await resp.json().catch(() => null);
-              throw new Error((cuerpo && cuerpo.message) || 'No se pudo subir la foto.');
-            }
-          }
           usuario = await pedir(`/api/user/${id}`, { method: 'POST', body: { nombre, apellido: $('pApellido').value.trim(), correo_electronico: correo } });
-          // La respuesta del servidor no siempre trae la foto recién subida: se vuelve a pedir el perfil completo.
-          usuario = await pedir(`/api/user/${id}`);
           localStorage.setItem('nombre', usuario.nombre);
           Panel.mostrarNombre(usuario.nombre);
-          $('pFoto').value = '';
           pintar();
           aviso('Datos guardados.', 'ok');
         } catch (err) {

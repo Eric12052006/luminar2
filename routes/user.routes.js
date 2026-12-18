@@ -7,8 +7,7 @@ const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const { enviarCorreo, escapar, baseUrl } = require('../utils/envios');
 const config = require('../config');
-const subida = require('../middleware/subida');
-const { tipoDe, guardarImagen, borrarImagen, MENSAJE_FORMATO } = require('../utils/imagenes');
+const { borrarImagen } = require('../utils/imagenes');
 const { abrirSesion, cerrarSesion, revocar, leerToken } = require('../middleware/acceso');
 const { normalizarCorreo, correoValido, porCorreo } = require('../utils/correo');
 const { CATALOGO, PREDETERMINADOS, guardable, efectivos } = require('../utils/permisos');
@@ -674,26 +673,6 @@ module.exports = (models) => {
       }
       console.error('Error al eliminar usuario:', error);
       res.status(500).json({ message: 'Error al eliminar usuario' });
-    }
-  });
-
-  router.post('/upload-photo/:id', subida.single('profilePhoto'), async (req, res) => {
-    try {
-      if (!req.file) return res.status(400).json({ message: 'No se subió ningún archivo.' });
-      if (!tipoDe(req.file.buffer)) return res.status(400).json({ message: MENSAJE_FORMATO });
-      const user = await User.findByPk(req.params.id);
-      if (!user) return res.status(404).json({ message: 'Usuario no encontrado' });
-      const anterior = user.imagen_perfil;
-      const imagen_perfil = await sequelize.transaction(async (transaction) => {
-        const ruta = await guardarImagen(models, req.file.buffer, transaction);
-        await user.update({ imagen_perfil: ruta }, { transaction });
-        await borrarImagen(models, anterior, transaction);
-        return ruta;
-      });
-      res.status(200).json({ message: 'Imagen subida exitosamente', imagen_perfil });
-    } catch (error) {
-      console.error('Error al subir la imagen:', error);
-      res.status(500).json({ message: 'Error al subir la imagen' });
     }
   });
 

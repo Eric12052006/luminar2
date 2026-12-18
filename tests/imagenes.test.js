@@ -108,19 +108,13 @@ describe('fotos guardadas en la base', () => {
     }
   });
 
-  test('la foto de perfil también va a la base y reemplaza a la anterior', async () => {
+  test('ya no se puede subir foto de perfil: la ruta no existe y las pantallas no la ofrecen', async () => {
     const id = vendedor.perfil.usuario_id;
-    const subir = (archivo, tipo, nombre) => vendedor.f('POST', `/api/user/upload-photo/${id}`, formulario({}, archivo, { campo: 'profilePhoto', tipo, nombre }));
-    const uno = await subir(PNG, 'image/png', 'yo.png');
-    assert.equal(uno.s, 200, uno.texto);
-    const perfil1 = (await vendedor.get(`/api/user/${id}`)).j;
-    assert.match(perfil1.imagen_perfil, /^\/imagenes\/\d+$/);
-    assert.deepEqual((await srv.nueva().bytes(perfil1.imagen_perfil)).datos, PNG);
-    const dos = await subir(JPG, 'image/jpeg', 'yo.jpg');
-    assert.equal(dos.s, 200, dos.texto);
-    assert.equal((await srv.nueva().bytes(perfil1.imagen_perfil)).s, 404, 'la anterior se borra');
-    const texto = await subir(Buffer.from('no soy una imagen'), 'image/png', 'malo.png');
-    assert.equal(texto.s, 400);
+    const r = await vendedor.f('POST', `/api/user/upload-photo/${id}`, formulario({}, PNG, { campo: 'profilePhoto', tipo: 'image/png', nombre: 'yo.png' }));
+    assert.equal(r.s, 404);
+    for (const pantalla of ['Panel/perfil.html', 'Cliente/editarperfilCliente.html']) {
+      assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'views', pantalla), 'utf8'), /upload-photo|profilePhoto|Foto de perfil/, pantalla);
+    }
   });
 });
 
