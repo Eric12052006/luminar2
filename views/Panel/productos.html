@@ -179,6 +179,18 @@
         const agregar = el('button', { clase: 'btn sec sm', type: 'button', onclick: () => entrada.click() });
         const nota = el('small', { texto: 'La primera foto es la principal. A cada foto puedes asignarle uno de los colores de la prenda y cada color lleva una sola foto: al elegirlo en la tienda se ve esa foto. JPG, PNG, WEBP o GIF de hasta 3 MB, hasta 8 fotos.' });
 
+        // Colores que tienen más de una foto (una prenda de antes puede traerlos): hay que corregirlos para poder guardar.
+        const repetidos = () => {
+          const cuenta = new Map();
+          for (const t of tarjetas) if (t.color) cuenta.set(t.color.toLowerCase(), [...(cuenta.get(t.color.toLowerCase()) || []), t.color]);
+          return [...cuenta.values()].filter((l) => l.length > 1).map((l) => l[0]);
+        };
+        const textoRepetidos = () => {
+          const r = repetidos();
+          if (!r.length) return '';
+          return `${r.length === 1 ? `El color "${r[0]}" tiene más de una foto` : `Los colores ${r.map((c) => `"${c}"`).join(', ')} tienen más de una foto`}. Cada color lleva una sola: quita una o cámbiale el color a la otra.`;
+        };
+
         function dibujar() {
           const disponibles = colores();
           // Si se quitó un color de la lista, las fotos que lo tenían quedan para todos los colores.
@@ -186,7 +198,10 @@
           agregar.textContent = `Agregar fotos (${tarjetas.length} de ${MAX})`;
           agregar.disabled = tarjetas.length >= MAX;
           if (!tarjetas.length) { lista.replaceChildren(el('p', { clase: 'fotos__vacio', texto: 'Esta prenda todavía no tiene fotos.' })); return; }
-          lista.replaceChildren(...tarjetas.map((t, i) => {
+          const repetidosAhora = repetidos().map((c) => c.toLowerCase());
+          const textoAviso = textoRepetidos();
+          lista.replaceChildren(...(textoAviso ? [el('p', { clase: 'fotos__aviso', role: 'alert', texto: `${textoAviso} No se podrá guardar hasta corregirlo.` })] : []), ...tarjetas.map((t, i) => {
+            const repite = Boolean(t.color) && repetidosAhora.includes(t.color.toLowerCase());
             if (t.archivo && !t.vista) t.vista = URL.createObjectURL(t.archivo);
             // Un color, una foto: los colores que ya tiene otra foto no se pueden elegir aquí.
             const usado = (c) => tarjetas.some((o) => o !== t && o.color && o.color.toLowerCase() === c.toLowerCase());
@@ -195,9 +210,9 @@
               el('option', { value: '', texto: 'Todos los colores' }),
               disponibles.map((c) => el('option', { value: c, texto: usado(c) ? `${c} (ya tiene foto)` : c, disabled: usado(c) })));
             selector.value = t.color;
-            return el('div', { clase: `foto${i === 0 ? ' foto--principal' : ''}` },
+            return el('div', { clase: `foto${i === 0 ? ' foto--principal' : ''}${repite ? ' foto--repetida' : ''}` },
               el('img', { clase: 'foto__img', src: t.vista || t.ruta, alt: `Foto ${i + 1}` }),
-              el('span', { clase: 'foto__etiqueta', texto: i === 0 ? 'Foto principal' : (t.id ? '' : 'Nueva') }),
+              el('span', { clase: 'foto__etiqueta', texto: repite ? 'Color repetido' : i === 0 ? 'Foto principal' : (t.id ? '' : 'Nueva') }),
               selector,
               t.heredada ? null : el('div', { clase: 'foto__acciones' },
                 t.id && i > 0 ? el('button', { clase: 'btn sec sm', type: 'button', texto: 'Hacer principal',
@@ -219,6 +234,9 @@
         });
         campoColor.addEventListener('input', dibujar);
         dibujar();
+
+        // Dice qué corregir antes de guardar, o '' si las fotos están bien.
+        const validar = textoRepetidos;
 
         // Agrega al formulario lo que cambió: fotos quitadas, colores nuevos, otra foto principal y las fotos nuevas.
         function adjuntar(datos) {
@@ -242,7 +260,7 @@
           datos.append('fotos_colores', JSON.stringify(nuevas.map((t) => t.color)));
         }
         const nodo = el('div', { clase: 'fotos__caja' }, lista, el('div', { clase: 'acciones' }, agregar, entrada), nota);
-        return { nodo, adjuntar };
+        return { nodo, adjuntar, validar };
       }
 
       function abrirFormulario(p) {
@@ -292,6 +310,8 @@
           datos.append('stock_tallas', JSON.stringify(mapa));
           datos.append('estado', f.estado.value);
           datos.append('especificaciones', f.espec.value.trim());
+          const errorFotos = fotos.validar();
+          if (errorFotos) return aviso(errorFotos, 'error');
           fotos.adjuntar(datos);
           guardar.disabled = true;
           try {

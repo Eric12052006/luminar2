@@ -87,7 +87,8 @@
     const buscado = String(color || '').trim().toLowerCase();
     const propias = buscado ? todas.filter((f) => f.color && f.color.toLowerCase() === buscado) : [];
     const generales = todas.filter((f) => !f.color);
-    if (propias.length) return propias;
+    // Cada color lleva una sola foto: si una prenda de antes tiene dos del mismo color, solo se ve la primera.
+    if (propias.length) return propias.slice(0, 1);
     return generales.length ? generales : todas;
   }
   // La primera foto que se ve con ese color, o '' si la prenda no tiene fotos.

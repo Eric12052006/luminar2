@@ -96,16 +96,22 @@ describe('varias fotos por prenda, cada una con su color', () => {
     assert.equal((await leer(ok.j.producto_id)).color, 'Rosa,Rosa palo');
   });
 
-  test('una prenda que ya tenía dos fotos del mismo color se sigue editando mientras no se toquen esas fotos', async () => {
+  test('una prenda que ya tenía dos fotos del mismo color no se guarda hasta quitar una o cambiarle el nombre', async () => {
     const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Negro'] }, { principal: foto(69), fotos: [foto(70)] });
     assert.equal(r.s, 201, r.texto);
     const db = abrir(srv.archivo);
     try { await db.correr('UPDATE FotosProducto SET color = ? WHERE foto_id = ?', ['Rosa', r.j.Fotos[1].foto_id]); } finally { await db.cerrar(); }
     assert.deepEqual(colores(await leer(r.j.producto_id)), ['Rosa', 'Rosa']);
     const precio = await editar(r.j.producto_id, { precio: '51000' });
-    assert.equal(precio.s, 200, precio.texto);
+    assert.equal(precio.s, 400, precio.texto);
+    assert.match(precio.j.message, /"Rosa" tiene más de una foto.*quita una o cámbiale el nombre/);
     const toca = await editar(r.j.producto_id, { fotos_recolorear: { [r.j.Fotos[1].foto_id]: 'Rosa' } });
     assert.equal(toca.s, 400, toca.texto);
+    assert.notEqual((await leer(r.j.producto_id)).precio, '51000');
+    // quitando la repetida, la prenda se vuelve a guardar y queda una sola foto Rosa
+    const arreglada = await editar(r.j.producto_id, { precio: '51000', fotos_quitar: [r.j.Fotos[1].foto_id] });
+    assert.equal(arreglada.s, 200, arreglada.texto);
+    assert.deepEqual(colores(await leer(r.j.producto_id)), ['Rosa']);
   });
 
   test('cualquiera ve las fotos por color al consultar la prenda, con o sin sesión', async () => {

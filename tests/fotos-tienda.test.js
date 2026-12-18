@@ -26,9 +26,10 @@ describe('fotos de la tienda según el color elegido', () => {
     assert.deepEqual(rutas(T.fotosParaColor(p, 'Rosa')), ['/a']);
   });
 
-  test('una prenda de antes con dos fotos del mismo color las sigue mostrando', () => {
+  test('una prenda de antes con dos fotos del mismo color muestra solo la primera', () => {
     const p = prenda([{ ruta: '/a', color: 'Rosa' }, { ruta: '/b', color: 'Negro' }, { ruta: '/d', color: 'Negro' }]);
-    assert.deepEqual(rutas(T.fotosParaColor(p, 'Negro')), ['/b', '/d']);
+    assert.deepEqual(rutas(T.fotosParaColor(p, 'Negro')), ['/b']);
+    assert.deepEqual(rutas(T.fotosParaColor(prenda([{ ruta: '/x', color: 'negro' }, { ruta: '/y', color: 'Negro' }]), 'NEGRO')), ['/x']);
   });
 
   test('el color se compara sin distinguir mayúsculas', () => {

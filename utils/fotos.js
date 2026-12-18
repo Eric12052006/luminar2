@@ -102,7 +102,7 @@ function planificar({ cuerpo, archivos, existentes, colores }) {
 
   // Cada color debe ser uno de los de la prenda (sin distinguir mayúsculas); se guarda como está escrito en la lista de la prenda.
   const lista = new Map(colores.map((c) => [clave(c), c]));
-  // Un color, una foto. Las prendas que ya tenían dos del mismo color se siguen editando mientras no se toquen esas fotos.
+  // Un color, una foto. Tampoco se guarda una prenda que ya tenía dos del mismo color: hay que quitar una o cambiarle el nombre.
   const usos = new Map();
   for (const f of filas) {
     if (f.color !== undefined && f.color !== null && typeof f.color !== 'string') return { error: 'El color de una foto no es válido' };
@@ -116,10 +116,12 @@ function planificar({ cuerpo, archivos, existentes, colores }) {
     }
     f.color = canonico;
     const uso = usos.get(clave(canonico));
-    if (uso && (f.tocada || uso.tocada)) {
-      return { error: `El color "${canonico}" ya tiene una foto. Si es otro tono, ponle otro nombre en la lista de colores (por ejemplo "${canonico} palo").` };
+    if (uso) {
+      return { error: f.tocada || uso.tocada
+        ? `El color "${canonico}" ya tiene una foto. Si es otro tono, ponle otro nombre en la lista de colores (por ejemplo "${canonico} palo").`
+        : `El color "${canonico}" tiene más de una foto. Cada color lleva una sola: quita una o cámbiale el nombre a la otra, por ejemplo "${canonico} palo".` };
     }
-    if (uso) uso.tocada = uso.tocada || f.tocada; else usos.set(clave(canonico), { tocada: f.tocada });
+    usos.set(clave(canonico), { tocada: f.tocada });
   }
 
   const igual = filas.length === existentes.length
