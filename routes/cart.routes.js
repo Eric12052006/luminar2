@@ -4,7 +4,7 @@ const { entero } = require('../utils/valores');
 const { resolverTalla } = require('../utils/variantes');
 
 module.exports = (models) => {
-    const { Cart, Product, Client, Variante } = models; // Importa Product y Client para las asociaciones correctas
+    const { Cart, Product, Client, Variante, FotoProducto } = models; // Importa Product y Client para las asociaciones correctas
     const { Op } = require('sequelize');
 
     const opciones = (texto) => (texto ? String(texto).split(',').map((x) => x.trim()).filter(Boolean) : []);
@@ -26,7 +26,7 @@ module.exports = (models) => {
             const cartItems = await Cart.findAll({
                 include: [
                     { model: Client, as: 'Cliente' },  // Carga la información del cliente
-                    { model: Product, as: 'Producto', include: [{ model: Variante, as: 'Variantes', attributes: ['talla', 'stock'] }] } // Usa el alias 'Producto' para cargar el producto
+                    { model: Product, as: 'Producto', include: [{ model: Variante, as: 'Variantes', attributes: ['talla', 'stock'] }, { model: FotoProducto, as: 'Fotos', attributes: ['foto_id', 'ruta', 'color', 'orden'] }] } // Usa el alias 'Producto' para cargar el producto
                 ]
             });
             res.json(cartItems);
@@ -43,7 +43,7 @@ module.exports = (models) => {
         try {
             const cartItems = await Cart.findAll({
                 where: { cliente_id: req.params.clienteId },
-                include: [{ model: Product, as: 'Producto', include: [{ model: Variante, as: 'Variantes', attributes: ['talla', 'stock'] }] }]  // Alias 'Producto' en la relación con Product
+                include: [{ model: Product, as: 'Producto', include: [{ model: Variante, as: 'Variantes', attributes: ['talla', 'stock'] }, { model: FotoProducto, as: 'Fotos', attributes: ['foto_id', 'ruta', 'color', 'orden'] }] }]  // Alias 'Producto' en la relación con Product
             });
 
             res.json(cartItems);

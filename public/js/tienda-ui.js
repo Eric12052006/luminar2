@@ -69,6 +69,33 @@
     return v ? v.stock : 0;
   }
 
+  // Las fotos de una prenda en orden, cada una con su color (null = sirve para cualquier color). Si la prenda no tiene fotos
+  // por color, usa su foto principal (o la lista antigua de fotos guardada como texto).
+  function fotosDe(p) {
+    if (!p) return [];
+    const filas = Array.isArray(p.Fotos) ? p.Fotos.slice().sort((a, b) => (a.orden - b.orden) || (a.foto_id - b.foto_id)) : [];
+    if (filas.length) return filas.map((f) => ({ ruta: f.ruta, color: f.color || null }));
+    const valor = String(p.imagenes || '').trim();
+    let rutas = valor ? [valor] : [];
+    if (valor.startsWith('[')) { try { rutas = JSON.parse(valor); } catch (_) { rutas = []; } }
+    return rutas.filter((r) => typeof r === 'string' && r).map((ruta) => ({ ruta, color: null }));
+  }
+  // Las fotos que se ven al elegir un color: las de ese color y después las que sirven para todos. Si ese color no tiene
+  // fotos propias, se ven las de todos los colores; y si la prenda solo tiene fotos de otros colores, esas.
+  function fotosParaColor(p, color) {
+    const todas = fotosDe(p);
+    const buscado = String(color || '').trim().toLowerCase();
+    const propias = buscado ? todas.filter((f) => f.color && f.color.toLowerCase() === buscado) : [];
+    const generales = todas.filter((f) => !f.color);
+    if (propias.length) return [...propias, ...generales];
+    return generales.length ? generales : todas;
+  }
+  // La primera foto que se ve con ese color, o '' si la prenda no tiene fotos.
+  function fotoParaColor(p, color) {
+    const fotos = fotosParaColor(p, color);
+    return fotos.length ? fotos[0].ruta : '';
+  }
+
   // Selector de cantidad con - y +.
   function cantidad(inicial, maximo, alCambiar) {
     let limite = maximo;
@@ -125,5 +152,5 @@
     } catch (_) { /* si falla, se dejan los números como estaban */ }
   }
 
-  window.Tienda = { el, aviso, chips, opcionesTalla, stockDeTalla, cantidad, estrellas, pedir, contadores, pesos: (n) => pesosFormato.format(Number(n) || 0) };
+  window.Tienda = { el, aviso, chips, opcionesTalla, stockDeTalla, fotosDe, fotosParaColor, fotoParaColor, cantidad, estrellas, pedir, contadores, pesos: (n) => pesosFormato.format(Number(n) || 0) };
 })();

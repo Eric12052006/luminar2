@@ -314,7 +314,7 @@
     (function () {
         'use strict';
         const MODO = 'cliente'; // 'cliente' (con sesión) o 'publico' (visitante)
-        const { el, aviso, chips, cantidad, estrellas, pedir, contadores, pesos } = window.Tienda;
+        const { el, aviso, chips, cantidad, estrellas, pedir, contadores, pesos, fotosParaColor } = window.Tienda;
 
         const params = new URLSearchParams(window.location.search);
         const ultimoTramo = window.location.pathname.split('/').pop();
@@ -396,6 +396,26 @@
             $('textoComprar').textContent = agotado ? 'Agotado' : 'Agregar al carrito';
         }
 
+        // Galería: las fotos del color elegido (si la prenda no tiene fotos por color, todas las que tenga).
+        function pintarGaleria() {
+            const p = producto;
+            const color = selColor ? selColor.valor() : '';
+            const fotos = fotosParaColor(p, color).map((f) => f.ruta);
+            if (!fotos.length) fotos.push('/assets/img/producto-vacio.svg');
+            const principal = $('mainImage');
+            principal.src = fotos[0];
+            principal.alt = color ? `${p.nombre_producto}, color ${color}` : p.nombre_producto;
+            const miniaturas = $('thumbnailContainer');
+            limpiar(miniaturas);
+            if (fotos.length > 1) {
+                fotos.forEach((ruta, i) => miniaturas.append(el('img', {
+                    src: ruta, alt: `${p.nombre_producto}, foto ${i + 1}`, clase: 'thumbnail', tabindex: 0,
+                    onclick: () => { principal.src = ruta; },
+                    onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); principal.src = ruta; } },
+                })));
+            }
+        }
+
         function pintarProducto() {
             const p = producto;
             const categoria = (p.Categoria && p.Categoria.nombre_categoria) || 'Sin categoría';
@@ -410,27 +430,13 @@
             const desc = String(p.descripcion || '').trim();
             $('resumenProducto').textContent = desc.length > 180 ? desc.slice(0, 177).trimEnd() + '…' : desc;
 
-            // Galería
-            const fotos = imagenes(p.imagenes);
-            const principal = $('mainImage');
-            principal.src = fotos[0];
-            principal.alt = p.nombre_producto;
-            const miniaturas = $('thumbnailContainer');
-            limpiar(miniaturas);
-            if (fotos.length > 1) {
-                fotos.forEach((ruta, i) => miniaturas.append(el('img', {
-                    src: ruta, alt: `${p.nombre_producto}, foto ${i + 1}`, clase: 'thumbnail', tabindex: 0,
-                    onclick: () => { principal.src = ruta; },
-                    onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); principal.src = ruta; } },
-                })));
-            }
-
             // Talla y color como chips (una sola opción también se muestra activa)
             const tallas = window.Tienda.opcionesTalla(p), colores = lista(p.color);
             selTalla = chips(tallas, null, () => pintarCompra(), 'Talla');
-            selColor = chips(colores, colores[0], null, 'Color');
+            selColor = chips(colores, colores[0], () => pintarGaleria(), 'Color');
             limpiar($('sizeButtons')); $('sizeButtons').append(selTalla.nodo);
             limpiar($('colorButtons')); $('colorButtons').append(selColor.nodo);
+            pintarGaleria();
 
             // Stock, cantidad y botón
             const stock = Number(p.cantidad_stock) || 0;

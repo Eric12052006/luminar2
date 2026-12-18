@@ -6,7 +6,7 @@ const TIPOS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 module.exports = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 3 * 1024 * 1024, files: 9 }, // la foto principal y hasta 8 fotos por color
   fileFilter: (req, file, cb) => {
     if (TIPOS.includes(file.mimetype)) return cb(null, true);
     const error = new Error('Solo se permiten imágenes JPG, PNG, WEBP o GIF');

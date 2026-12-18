@@ -128,7 +128,7 @@
 
     <script>
         (function () {
-            const { el, aviso, chips, cantidad, pedir, contadores, pesos, opcionesTalla, stockDeTalla } = window.Tienda;
+            const { el, aviso, chips, cantidad, pedir, contadores, pesos, opcionesTalla, stockDeTalla, fotoParaColor } = window.Tienda;
             const raiz = document.getElementById('carritoRaiz');
             const clienteId = localStorage.getItem('cliente_id');
             const FOTO_VACIA = '/assets/img/producto-vacio.svg';
@@ -205,6 +205,7 @@
                         linea.control.maximo(linea.max);
                         linea.cant = linea.control.valor();
                     }
+                    if (tipo === 'color' && linea.foto) linea.foto.src = fotoParaColor(linea.item.Producto, valor) || FOTO_VACIA;
                     aviso(tipo === 'talla' ? 'Talla actualizada' : 'Color actualizado', 'ok');
                 } catch (e) {
                     // El servidor la rechazó (sin stock suficiente o repetida): se vuelve a marcar la opción anterior.
@@ -236,7 +237,8 @@
                 const max = disponible ? deLaTalla : 0;
                 const linea = { item, disponible, max, cant: disponible ? Math.min(item.cantidad, max) : item.cantidad };
                 const nombre = p ? p.nombre_producto : 'Prenda eliminada';
-                const foto = el('img', { src: (p && p.imagenes) || FOTO_VACIA, alt: nombre, loading: 'lazy' });
+                const foto = el('img', { src: (p && fotoParaColor(p, item.color)) || FOTO_VACIA, alt: nombre, loading: 'lazy' });
+                linea.foto = foto;
                 foto.addEventListener('error', () => { if (foto.getAttribute('src') !== FOTO_VACIA) foto.src = FOTO_VACIA; });
 
                 const cuerpo = el('div', { clase: 'linea__cuerpo' },

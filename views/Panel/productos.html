@@ -166,20 +166,96 @@
         return { nodo, mapa };
       }
 
+      // Fotos de la prenda: cada una con su color (uno de los de la lista "Color"). La primera es la principal: es la que
+      // se ve en las listas y antes de elegir color. Devuelve { nodo, refrescarColores(), adjuntar(datos) }.
+      function editorFotos(p, campoColor) {
+        const MAX = 8;
+        const tarjetas = ((p && p.Fotos) || []).map((f) => ({ id: f.foto_id, ruta: f.ruta, color: f.color || '', original: f.color || '' }));
+        // Una prenda con foto pero sin filas de fotos (creada por un script) muestra su foto, que se conserva tal cual.
+        if (!tarjetas.length && p && p.imagenes) tarjetas.push({ id: null, ruta: p.imagenes, color: '', original: '', heredada: true });
+        const colores = () => campoColor.value.split(',').map((c) => c.trim()).filter(Boolean);
+        const lista = el('div', { clase: 'fotos__lista' });
+        const entrada = el('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,image/gif', hidden: true });
+        const agregar = el('button', { clase: 'btn sec sm', type: 'button', onclick: () => entrada.click() });
+        const nota = el('small', { texto: 'La primera foto es la principal. A cada foto puedes asignarle uno de los colores de la prenda: al elegir ese color en la tienda se ven sus fotos. JPG, PNG, WEBP o GIF de hasta 3 MB, hasta 8 fotos.' });
+
+        function dibujar() {
+          const disponibles = colores();
+          // Si se quitó un color de la lista, las fotos que lo tenían quedan para todos los colores.
+          for (const t of tarjetas) if (t.color && !disponibles.some((c) => c.toLowerCase() === t.color.toLowerCase())) t.color = '';
+          agregar.textContent = `Agregar fotos (${tarjetas.length} de ${MAX})`;
+          agregar.disabled = tarjetas.length >= MAX;
+          if (!tarjetas.length) { lista.replaceChildren(el('p', { clase: 'fotos__vacio', texto: 'Esta prenda todavía no tiene fotos.' })); return; }
+          lista.replaceChildren(...tarjetas.map((t, i) => {
+            if (t.archivo && !t.vista) t.vista = URL.createObjectURL(t.archivo);
+            const selector = el('select', { 'aria-label': `Color de la foto ${i + 1}`, disabled: Boolean(t.heredada),
+              onchange: (e) => { t.color = e.target.value; } },
+              el('option', { value: '', texto: 'Todos los colores' }),
+              disponibles.map((c) => el('option', { value: c, texto: c })));
+            selector.value = t.color;
+            return el('div', { clase: `foto${i === 0 ? ' foto--principal' : ''}` },
+              el('img', { clase: 'foto__img', src: t.vista || t.ruta, alt: `Foto ${i + 1}` }),
+              el('span', { clase: 'foto__etiqueta', texto: i === 0 ? 'Foto principal' : (t.id ? '' : 'Nueva') }),
+              selector,
+              t.heredada ? null : el('div', { clase: 'foto__acciones' },
+                t.id && i > 0 ? el('button', { clase: 'btn sec sm', type: 'button', texto: 'Hacer principal',
+                  onclick: () => { tarjetas.splice(i, 1); tarjetas.unshift(t); dibujar(); } }) : null,
+                el('button', { clase: 'btn peligro sm', type: 'button', texto: 'Quitar', onclick: () => { tarjetas.splice(i, 1); dibujar(); } })));
+          }));
+        }
+        entrada.addEventListener('change', () => {
+          for (const archivo of entrada.files) {
+            if (tarjetas.length >= MAX) { aviso(`Una prenda admite hasta ${MAX} fotos.`, 'error'); break; }
+            if (!/^image\/(jpeg|png|webp|gif)$/.test(archivo.type)) { aviso(`"${archivo.name}" no es una imagen JPG, PNG, WEBP o GIF.`, 'error'); continue; }
+            if (archivo.size > 3 * 1024 * 1024) { aviso(`"${archivo.name}" pesa más de 3 MB.`, 'error'); continue; }
+            const unico = colores().length === 1 ? colores()[0] : '';
+            tarjetas.push({ id: null, archivo, color: unico, original: '' });
+          }
+          entrada.value = '';
+          dibujar();
+        });
+        campoColor.addEventListener('input', dibujar);
+        dibujar();
+
+        // Agrega al formulario lo que cambió: fotos quitadas, colores nuevos, otra foto principal y las fotos nuevas.
+        function adjuntar(datos) {
+          const guardadas = tarjetas.filter((t) => t.id);
+          const originales = (p && p.Fotos) || [];
+          const quitar = originales.filter((f) => !guardadas.some((t) => t.id === f.foto_id)).map((f) => f.foto_id);
+          if (quitar.length) datos.append('fotos_quitar', JSON.stringify(quitar));
+          const recolorear = {};
+          for (const t of guardadas) if (t.color !== t.original) recolorear[t.id] = t.color;
+          if (Object.keys(recolorear).length) datos.append('fotos_recolorear', JSON.stringify(recolorear));
+          const primeraQueQueda = originales.find((f) => !quitar.includes(f.foto_id));
+          if (guardadas.length && primeraQueQueda && guardadas[0].id !== primeraQueQueda.foto_id) datos.append('foto_principal', guardadas[0].id);
+          let nuevas = tarjetas.filter((t) => t.archivo);
+          // Si no queda ninguna foto guardada, la primera nueva es la principal.
+          if (!guardadas.length && !tarjetas.some((t) => t.heredada) && nuevas.length) {
+            datos.append('imagenes', nuevas[0].archivo);
+            datos.append('imagenes_color', nuevas[0].color);
+            nuevas = nuevas.slice(1);
+          }
+          for (const t of nuevas) datos.append('fotos', t.archivo);
+          datos.append('fotos_colores', JSON.stringify(nuevas.map((t) => t.color)));
+        }
+        const nodo = el('div', { clase: 'fotos__caja' }, lista, el('div', { clase: 'acciones' }, agregar, entrada), nota);
+        return { nodo, adjuntar };
+      }
+
       function abrirFormulario(p) {
         const nuevo = !p;
         const f = {
           nombre: el('input', { id: 'f_nombre', type: 'text', maxlength: 100, required: true, value: nuevo ? '' : p.nombre_producto }),
           categoria: el('select', { id: 'f_categoria', required: true }, el('option', { value: '', texto: 'Elige una categoría' }),
             categorias.map((c) => el('option', { value: c.categoria_id, texto: c.nombre_categoria }))),
-          color: el('input', { id: 'f_color', type: 'text', maxlength: 50, value: nuevo ? '' : p.color || '' }),
+          color: el('input', { id: 'f_color', type: 'text', maxlength: 50, placeholder: 'Rosa, Negro', value: nuevo ? '' : p.color || '' }),
           precio: el('input', { id: 'f_precio', type: 'number', min: 0, step: '0.01', required: true, value: nuevo ? '' : p.precio }),
           estado: el('select', { id: 'f_estado' }, ['activo', 'agotado', 'inactivo'].map((e) => el('option', { value: e, texto: e.charAt(0).toUpperCase() + e.slice(1) }))),
           espec: el('input', { id: 'f_espec', type: 'text', maxlength: 100, value: nuevo ? '' : p.especificaciones || '' }),
           descripcion: el('textarea', { id: 'f_desc', rows: 3 }),
-          foto: el('input', { id: 'f_foto', type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif' }),
         };
         const tallas = editorTallas(nuevo ? null : p);
+        const fotos = editorFotos(nuevo ? null : p, f.color);
         f.descripcion.value = nuevo ? '' : p.descripcion || '';
         f.estado.value = nuevo ? 'activo' : p.estado || 'activo';
         if (!nuevo) f.categoria.value = p.categoria_id;
@@ -187,12 +263,12 @@
           campo('Nombre', f.nombre, true),
           campo('Categoría', f.categoria),
           campo('Estado', f.estado),
-          campo('Color', f.color),
+          campo('Colores (separados por coma)', f.color),
           campo('Precio (COP)', f.precio),
           el('div', { clase: 'campo ancho' }, el('label', { texto: 'Stock por talla' }), tallas.nodo),
           campo('Especificaciones', f.espec, true),
           campo('Descripción', f.descripcion, true),
-          campo('Foto', f.foto, true, nuevo ? 'JPG, PNG, WEBP o GIF de hasta 3 MB.' : 'Déjala vacía para conservar la foto actual.')));
+          el('div', { clase: 'campo ancho' }, el('label', { texto: 'Fotos por color' }), fotos.nodo)));
         const guardar = el('button', { clase: 'btn', type: 'submit', form: 'formProducto', texto: nuevo ? 'Crear producto' : 'Guardar cambios' });
         ventana(nuevo ? 'Nuevo producto' : 'Editar producto', formulario, (cerrar) => [
           el('button', { clase: 'btn sec', type: 'button', texto: 'Cancelar', onclick: cerrar }), guardar]);
@@ -204,8 +280,6 @@
           if (f.precio.value === '' || Number(f.precio.value) < 0) return aviso('Escribe un precio válido.', 'error');
           let mapa;
           try { mapa = tallas.mapa(); } catch (error) { return aviso(error.message, 'error'); }
-          const archivo = f.foto.files[0];
-          if (archivo && archivo.size > 3 * 1024 * 1024) return aviso('La foto pesa más de 3 MB.', 'error');
           const datos = new FormData();
           datos.append('nombre_producto', nombre);
           datos.append('descripcion', f.descripcion.value.trim());
@@ -215,7 +289,7 @@
           datos.append('stock_tallas', JSON.stringify(mapa));
           datos.append('estado', f.estado.value);
           datos.append('especificaciones', f.espec.value.trim());
-          if (archivo) datos.append('imagenes', archivo);
+          fotos.adjuntar(datos);
           guardar.disabled = true;
           try {
             // Con FormData el navegador pone solo el Content-Type correcto.

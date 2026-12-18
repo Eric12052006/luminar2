@@ -123,7 +123,11 @@ Cada prenda lleva las unidades de **cada talla** (tabla `Variantes`); el total d
 - La lista de tallas admite 40 caracteres. En MySQL el servidor ensancha la columna al arrancar; esa parte no se probó en MySQL.
 
 ## Fotos de las prendas
-Las fotos se guardan en la **base de datos** (tabla `Imagenes`), no en archivos del servidor, así que sobreviven a un despliegue nuevo en plataformas donde el disco se borra. Solo se aceptan imágenes y pesan hasta 3 MB.
+Las fotos se guardan en la **base de datos** (tabla `Imagenes`), no en archivos del servidor, así que sobreviven a un despliegue nuevo en plataformas donde el disco se borra. Solo se aceptan imágenes JPG, PNG, WEBP o GIF y pesan hasta 3 MB.
+
+**Varias fotos por prenda, cada una con su color** (tabla `FotosProducto`): en **Productos → Editar** cada prenda admite hasta 8 fotos y a cada una se le asigna uno de los colores de la prenda (o «Todos los colores»). La primera es la principal: es la que se ve en las listas y antes de elegir color. Se puede hacer principal otra foto, cambiarle el color o quitarla. En la tienda, al elegir un color en el detalle de la prenda se ven las fotos de ese color seguidas de las de «todos los colores»; si ese color no tiene fotos propias se ven las generales, y el carrito muestra la foto del color elegido. Un color solo se puede quitar de la prenda cuando ninguna foto lo usa. Las prendas que ya existían conservan su foto como primera foto (con su color, si la prenda tiene uno solo).
+- En la API (`POST`/`PUT /api/product`, formulario con archivos): `imagenes` es la foto principal y `fotos` las demás; `imagenes_color` y `fotos_colores` (lista JSON, un color por archivo) dicen a qué color corresponde cada una; al editar también `fotos_quitar` (lista de `foto_id`), `fotos_recolorear` (`{ "foto_id": "Color" }`) y `foto_principal` (`foto_id`). La prenda devuelve `Fotos: [{ foto_id, ruta, color, orden }]`.
+- Esto cambia solo la foto: el stock sigue siendo por talla, no por color.
 
 ## Pedidos
 - **Canal de venta y método de pago**: al registrar una venta el personal elige el canal (tienda, WhatsApp, Instagram, teléfono u otro) y, al registrar un pago, el método (efectivo, tarjeta, transferencia, Nequi, Daviplata, contra entrega u otro). Los pedidos de clientes son siempre del canal web. Los reportes cuentan por canal y por método. Un pago completado necesita un método real.
@@ -147,13 +151,13 @@ Cada prenda muestra el promedio y las opiniones de sus compradores. Solo los cli
 Todas las fechas que ven las personas (pantallas, reportes, correos, filtros) están en hora de Colombia (UTC-5, sin cambio de horario), sin importar dónde esté el servidor. En la base se guardan en UTC.
 
 ## Base de datos y migraciones
-Cada cambio en la estructura de la base es un archivo numerado en `migrations/` (`001-…`, `002-…`). Al arrancar, una base nueva se crea completa; una base existente recibe, en orden, solo las migraciones que le faltan (quedan anotadas en la tabla `Migraciones`). Solo se avanza: no hay «deshacer», así que **haz una copia de la base antes de actualizar una tienda con datos**. La siguiente migración lleva el número 015. Las migraciones se probaron en SQLite; en MySQL no.
+Cada cambio en la estructura de la base es un archivo numerado en `migrations/` (`001-…`, `002-…`). Al arrancar, una base nueva se crea completa; una base existente recibe, en orden, solo las migraciones que le faltan (quedan anotadas en la tabla `Migraciones`). Solo se avanza: no hay «deshacer», así que **haz una copia de la base antes de actualizar una tienda con datos**. La siguiente migración lleva el número 016. Las migraciones se probaron en SQLite; en MySQL no.
 
 ## Pruebas
 ```bash
 npm test
 ```
-Corre todas las pruebas automáticas (unas 380, menos de dos minutos). No necesitan claves ni una base instalada: cada archivo levanta su propio servidor con una base SQLite temporal y cuentas inventadas. Cubren permisos, cuentas, sesiones, pedidos, stock por talla, vencimientos, correos, límites, consentimiento, bitácora, fechas, direcciones, Google (con un «Google» de mentira) y las migraciones. En GitHub corren solas en cada cambio (`.github/workflows/pruebas.yml`).
+Corre todas las pruebas automáticas (más de 400, unos dos minutos). No necesitan claves ni una base instalada: cada archivo levanta su propio servidor con una base SQLite temporal y cuentas inventadas. Cubren permisos, cuentas, sesiones, pedidos, stock por talla, vencimientos, correos, límites, consentimiento, bitácora, fechas, direcciones, Google (con un «Google» de mentira) y las migraciones. En GitHub corren solas en cada cambio (`.github/workflows/pruebas.yml`).
 
 Las cuentas y contraseñas que aparecen en `tests/` son inventadas y solo existen en bases temporales: **no las uses nunca en una tienda real**.
 

@@ -80,11 +80,14 @@ const CLIENTES = [
   for (const [nombre, categoria, forma, color, talla, nombreColor, precio, stock, descripcion] of PRENDAS) {
     const archivo = `demo-${nombre.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.svg`;
     fs.writeFileSync(path.join(carpeta, archivo), svgDe(forma, color));
-    const [, creado] = await Product.findOrCreate({
+    const [prenda, creado] = await Product.findOrCreate({
       where: { nombre_producto: nombre, categoria_id: categorias[categoria] },
       defaults: { nombre_producto: nombre, descripcion, talla, color: nombreColor, precio, cantidad_stock: stock, categoria_id: categorias[categoria], imagenes: `/images/${archivo}`, estado: stock ? 'activo' : 'agotado' },
     });
-    if (creado) nuevos++;
+    if (creado) {
+      nuevos++;
+      await models.FotoProducto.create({ producto_id: prenda.producto_id, ruta: prenda.imagenes, color: nombreColor, orden: 0 });
+    }
   }
 
   // El stock de cada prenda se reparte entre las tallas de su lista.

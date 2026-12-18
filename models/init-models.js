@@ -22,6 +22,7 @@ const ConsentimientoModel = require('./consentimiento.model');
 const BitacoraModel = require('./bitacora.model');
 const CodigoRespaldoModel = require('./codigoRespaldo.model');
 const DireccionModel = require('./direccion.model');
+const FotoProductoModel = require('./fotoProducto.model');
 
 function initModels(sequelize) {
     const Role = RoleModel(sequelize, DataTypes);
@@ -45,6 +46,7 @@ function initModels(sequelize) {
     const Bitacora = BitacoraModel(sequelize, DataTypes);
     const CodigoRespaldo = CodigoRespaldoModel(sequelize, DataTypes);
     const Direccion = DireccionModel(sequelize, DataTypes);
+    const FotoProducto = FotoProductoModel(sequelize, DataTypes);
 
     // Definir las relaciones aquí
     Role.hasMany(User, { foreignKey: 'rol_id' });
@@ -92,6 +94,9 @@ function initModels(sequelize) {
     Client.hasMany(Direccion, { foreignKey: 'cliente_id', as: 'Direcciones', onDelete: 'CASCADE' });
     Direccion.belongsTo(Client, { foreignKey: 'cliente_id', as: 'Cliente' });
 
+    Product.hasMany(FotoProducto, { foreignKey: 'producto_id', as: 'Fotos' });
+    FotoProducto.belongsTo(Product, { foreignKey: 'producto_id', as: 'Producto' });
+
     Product.hasMany(Variante, { foreignKey: 'producto_id', as: 'Variantes' });
     Variante.belongsTo(Product, { foreignKey: 'producto_id', as: 'Producto' });
 
@@ -117,6 +122,7 @@ function initModels(sequelize) {
         Bitacora,
         CodigoRespaldo,
         Direccion,
+        FotoProducto,
     };
 }
 

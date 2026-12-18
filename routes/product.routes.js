@@ -4,7 +4,7 @@ const express = require('express');
 const { Op, where, fn, col } = require('sequelize');
 const subida = require('../middleware/subida');
 const { MAX_TALLAS, opciones, leerTallas, repartir, guardarTallas } = require('../utils/variantes');
-const { tipoDe, guardarImagen, borrarImagen, MENSAJE_FORMATO } = require('../utils/imagenes');
+const { listaDeColores, planificar, aplicar, sincronizarPrincipal, borrarFotos } = require('../utils/fotos');
 const { actorDe } = require('../utils/historial');
 const { anotar, diferencias } = require('../utils/bitacora');
 const { registrarMovimiento } = require('../utils/inventario');
@@ -71,7 +71,7 @@ function ajustarEstado(datos, actual) {
 
 module.exports = (models) => {
   const router = express.Router();
-  const { Product, Category, OrderDetail, Cart, Wishlist, Review, Variante, sequelize } = models;
+  const { Product, Category, OrderDetail, Cart, Wishlist, Review, Variante, FotoProducto, sequelize } = models;
   const nombreRepetido = async (nombre, exceptoId) => {
     const condiciones = [where(fn('lower', col('nombre_producto')), nombre.toLowerCase())];
     if (exceptoId) condiciones.push({ producto_id: { [Op.ne]: exceptoId } });
@@ -81,11 +81,20 @@ module.exports = (models) => {
   // Cada prenda trae sus tallas con las unidades de cada una.
   const conTallas = { model: Variante, as: 'Variantes', attributes: ['talla', 'stock'] };
   const ordenTallas = [[{ model: Variante, as: 'Variantes' }, 'variante_id', 'ASC']];
-  const leer = (id) => Product.findByPk(id, { include: [conCategoria, conTallas], order: ordenTallas });
+  // ...y sus fotos, cada una con su color, la principal primero.
+  const conFotos = { model: FotoProducto, as: 'Fotos', attributes: ['foto_id', 'ruta', 'color', 'orden'] };
+  const ordenFotos = [[{ model: FotoProducto, as: 'Fotos' }, 'orden', 'ASC'], [{ model: FotoProducto, as: 'Fotos' }, 'foto_id', 'ASC']];
+  const leer = (id) => Product.findByPk(id, { include: [conCategoria, conTallas, conFotos], order: [...ordenTallas, ...ordenFotos] });
+  // Los archivos del formulario: la foto principal ("imagenes") y las demás ("fotos").
+  const archivosDe = (req) => ({
+    principal: req.files && req.files.imagenes && req.files.imagenes[0] ? req.files.imagenes[0].buffer : undefined,
+    fotos: ((req.files && req.files.fotos) || []).map((f) => f.buffer),
+  });
+  const subidas = subida.fields([{ name: 'imagenes', maxCount: 1 }, { name: 'fotos', maxCount: 8 }]);
 
   router.get('/', async (req, res) => {
     try {
-      res.json(await Product.findAll({ include: [conCategoria, conTallas], order: ordenTallas }));
+      res.json(await Product.findAll({ include: [conCategoria, conTallas, conFotos], order: [...ordenTallas, ...ordenFotos] }));
     } catch (error) {
       res.status(500).json({ message: 'Error al obtener productos', error: error.message });
     }
@@ -101,9 +110,8 @@ module.exports = (models) => {
     }
   });
 
-  router.post('/', subida.single('imagenes'), async (req, res) => {
+  router.post('/', subidas, async (req, res) => {
     try {
-      if (req.file && !tipoDe(req.file.buffer)) return res.status(400).json({ message: MENSAJE_FORMATO });
       const { datos, error } = revisarFormulario(req.body, true);
       if (error) { return res.status(400).json({ message: error }); }
       if (!(await Category.findByPk(datos.categoria_id))) { return res.status(400).json({ message: 'La categoría elegida no existe' }); }
@@ -112,9 +120,12 @@ module.exports = (models) => {
       const { stock_tallas, ...campos } = datos;
       const mapa = stock_tallas || repartir(datos.cantidad_stock, opciones(datos.talla));
       ajustarEstado(campos, null);
+      const { plan, error: errorFotos } = planificar({ cuerpo: req.body, archivos: archivosDe(req), existentes: [], colores: listaDeColores(datos.color) });
+      if (errorFotos) return res.status(400).json({ message: errorFotos });
       const producto = await sequelize.transaction(async (transaction) => {
-        const imagenes = req.file ? await guardarImagen(models, req.file.buffer, transaction) : null;
-        const nuevo = await Product.create({ ...campos, imagenes, fecha_creacion: new Date() }, { transaction });
+        const nuevo = await Product.create({ ...campos, imagenes: null, fecha_creacion: new Date() }, { transaction });
+        const principal = await aplicar(models, nuevo, plan, transaction);
+        if (principal) await nuevo.update({ imagenes: principal }, { transaction });
         await guardarTallas(models, nuevo, mapa, transaction, { actor: actorDe(req), tipo: 'inicial', motivo: 'Stock inicial' });
         await anotar(models, req, { accion: 'producto.crear', entidad_id: nuevo.producto_id, resumen: `Creó la prenda ${nuevo.nombre_producto}`, detalle: diferencias('producto', null, nuevo.toJSON()) }, transaction);
         return nuevo;
@@ -126,9 +137,8 @@ module.exports = (models) => {
     }
   });
 
-  router.put('/:id', subida.single('imagenes'), async (req, res) => {
+  router.put('/:id', subidas, async (req, res) => {
     try {
-      if (req.file && !tipoDe(req.file.buffer)) return res.status(400).json({ message: MENSAJE_FORMATO });
       const producto = await Product.findByPk(req.params.id);
       if (!producto) { return res.status(404).json({ message: 'Producto no encontrado' }); }
       const { datos, error } = revisarFormulario(req.body, false);
@@ -159,18 +169,24 @@ module.exports = (models) => {
         }
       }
       ajustarEstado(campos, producto);
-      // Si llega una imagen nueva se usa; si no, se conserva la actual.
-      const anterior = producto.imagenes;
+      // Las fotos: las nuevas se suman, y se pueden quitar, recolorear o elegir otra principal. Sin cambios, se conservan.
+      await sincronizarPrincipal(models, producto);
+      const existentes = await FotoProducto.findAll({ where: { producto_id: producto.producto_id }, order: [['orden', 'ASC'], ['foto_id', 'ASC']] });
+      const colores = listaDeColores(datos.color !== undefined ? datos.color : producto.color);
+      const { plan, error: errorFotos } = planificar({ cuerpo: req.body, archivos: archivosDe(req), existentes, colores });
+      if (errorFotos) return res.status(400).json({ message: errorFotos });
       const antes = producto.toJSON();
       await sequelize.transaction(async (transaction) => {
-        const imagenes = req.file ? await guardarImagen(models, req.file.buffer, transaction) : producto.imagenes;
+        const imagenes = await aplicar(models, producto, plan, transaction);
         await producto.update({ ...campos, imagenes, fecha_modificacion: new Date() }, { transaction });
         if (mapa) await guardarTallas(models, producto, mapa, transaction, { actor: actorDe(req), tipo: 'ajuste', motivo: motivoStock || 'Ajuste manual' });
-        if (req.file) await borrarImagen(models, anterior, transaction);
         // Se compara con lo que quedó guardado (el total de unidades sale de las tallas).
         const despues = await Product.findByPk(producto.producto_id, { transaction });
         const detalle = diferencias('producto', antes, despues.toJSON());
-        if (detalle) await anotar(models, req, { accion: 'producto.editar', entidad_id: producto.producto_id, resumen: `Editó la prenda ${despues.nombre_producto}`, detalle }, transaction);
+        if (detalle || plan.cambio) {
+          const resumen = plan.cambio ? `Editó la prenda ${despues.nombre_producto} (con cambios en las fotos)` : `Editó la prenda ${despues.nombre_producto}`;
+          await anotar(models, req, { accion: 'producto.editar', entidad_id: producto.producto_id, resumen, detalle }, transaction);
+        }
       });
       res.json(await leer(producto.producto_id));
     } catch (error) {
@@ -198,8 +214,8 @@ module.exports = (models) => {
         await Cart.destroy(donde);
         await Wishlist.destroy(donde);
         if (Review) await Review.destroy(donde);
+        await borrarFotos(models, producto, transaction);
         await producto.destroy({ transaction });
-        await borrarImagen(models, producto.imagenes, transaction);
         await anotar(models, req, { accion: 'producto.eliminar', entidad_id: antes.producto_id, resumen: `Eliminó la prenda ${antes.nombre_producto}`, detalle: diferencias('producto', antes, null) }, transaction);
       });
       res.json({ message: 'Producto eliminado correctamente' });

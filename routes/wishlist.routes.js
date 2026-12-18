@@ -5,7 +5,7 @@ const { entero } = require('../utils/valores');
 const { resolverTalla } = require('../utils/variantes');
 
 module.exports = (models) => {
-    const { Wishlist, Client, Product, Cart, Category, Variante } = models;
+    const { Wishlist, Client, Product, Cart, Category, Variante, FotoProducto } = models;
 
     // Obtener todos los elementos de la lista de deseos
     router.get('/', async (req, res) => {
@@ -24,7 +24,7 @@ module.exports = (models) => {
         try {
             const wishlistItems = await Wishlist.findAll({
                 where: { cliente_id: req.params.clienteId },
-                include: [{ model: Product, as: 'Producto', include: [{ model: Category, as: 'Categoria' }, { model: Variante, as: 'Variantes', attributes: ['talla', 'stock'] }] }]
+                include: [{ model: Product, as: 'Producto', include: [{ model: Category, as: 'Categoria' }, { model: Variante, as: 'Variantes', attributes: ['talla', 'stock'] }, { model: FotoProducto, as: 'Fotos', attributes: ['foto_id', 'ruta', 'color', 'orden'] }] }]
             });
             res.json(wishlistItems);
         } catch (error) {
