@@ -184,17 +184,17 @@ module.exports = function crearAcceso(models) {
     return prohibido(res, 'No tienes permiso para esta cuenta');
   };
 
-  // Para pantallas: sin sesión vuelve al inicio; con otro rol lo lleva a su propia página.
+  // Para pantallas: sin sesión va al inicio de sesión; con otro rol lo lleva a su propia página.
   const INICIO_POR_ROL = { [CLIENTE]: '/indexCliente', [VENDEDOR]: '/panel', [ADMIN]: '/panel' };
   const pantalla = (...permitidos) => (req, res, next) => {
-    if (!req.usuario) return res.redirect('/');
+    if (!req.usuario) return res.redirect('/login');
     if (permitidos.includes(req.usuario.rol_id)) return next();
     return res.redirect(INICIO_POR_ROL[req.usuario.rol_id] || '/');
   };
 
   // Pantalla del panel que exige un permiso; sin él, la persona vuelve al inicio del panel.
   const pantallaCon = (...claves) => (req, res, next) => {
-    if (!req.usuario) return res.redirect('/');
+    if (!req.usuario) return res.redirect('/login');
     if (req.usuario.rol_id === CLIENTE) return res.redirect('/indexCliente');
     return tiene(req, claves) ? next() : res.redirect('/panel');
   };

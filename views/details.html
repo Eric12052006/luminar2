@@ -163,21 +163,21 @@
 
                 <p class="header__alert-news">LUMINAR</p>
 
-                <a href="/" class="header__top-action">
+                <a href="/login" class="header__top-action">
                     Iniciar sesión / Registrarse
                 </a>
             </div>
         </div>
 
         <nav class="nav container">
-            <a href="/index" class="nav__logo">
+            <a href="/" class="nav__logo">
                 <img src="assets/img/Logo-Luminar.svg" alt="Logo Luminar" class="nav__logo-img">
             </a>
 
             <div class="nav__menu" id="nav__menu">
                 <ul class="nav__list">
                     <li class="nav__item">
-                        <a href="/index" class="nav__link active-link">INICIO</a>
+                        <a href="/" class="nav__link active-link">INICIO</a>
                     </li>
                     <li class="nav__item">
                         <a href="/shopPortal" class="nav__link">Tienda</a>
@@ -193,12 +193,12 @@
             </div>
 
             <div class="header__user-actions">
-                <a href="/" class="header__action-btn">
+                <a href="/login" class="header__action-btn">
                     <img src="assets/img/icon-heart.svg" alt="Lista de Deseos">
                     <span class="count">3</span>
                 </a>
 
-                <a href="/" class="header__action-btn">
+                <a href="/login" class="header__action-btn">
                     <img src="assets/img/icon-cart.svg" alt="Carrito">
                     <span class="count">3</span>
                 </a>
@@ -209,7 +209,7 @@
     <!--== PRODUCT DETAILS ==-->
     <section class="product-details container section--lg" id="detalle">
         <nav class="breadcrumb" aria-label="Ruta de navegación">
-            <a href="/index">Inicio</a> /
+            <a href="/">Inicio</a> /
             <a href="/shopPortal">Tienda</a> /
             <span id="migajaCategoria">Categoría</span> /
             <span id="migajaNombre" aria-current="page">Prenda</span>
@@ -468,7 +468,7 @@
 
         // ---------- Carrito y deseos ----------
         function pedirSesion() {
-            aviso('Inicia sesión para añadir prendas al carrito o a tu lista de deseos', 'info', { url: '/', texto: 'Iniciar sesión' });
+            aviso('Inicia sesión para añadir prendas al carrito o a tu lista de deseos', 'info', { url: '/login', texto: 'Iniciar sesión' });
         }
 
         async function agregarAlCarrito() {

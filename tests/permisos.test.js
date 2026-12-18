@@ -38,13 +38,14 @@ describe('permisos por tipo de persona', () => {
       estado(await visitante.get('/api/category'), 200);
     });
 
-    test('las pantallas privadas lo mandan al inicio; el inicio y la página 404 responden', async () => {
+    test('las pantallas privadas lo mandan al inicio de sesión; el inicio y la página 404 responden', async () => {
       for (const ruta of ['/panel', '/panel/ventas', '/cartCliente']) {
         const r = await visitante.get(ruta);
         assert.equal(r.s, 302, ruta);
-        assert.equal(r.cab.get('location'), '/', ruta);
+        assert.equal(r.cab.get('location'), '/login', ruta);
       }
       estado(await visitante.get('/'), 200);
+      estado(await visitante.get('/login'), 200);
       estado(await visitante.get('/no-existe'), 404);
     });
   });

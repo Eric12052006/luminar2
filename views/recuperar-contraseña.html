@@ -51,7 +51,7 @@
 
         <p class="mensaje" id="mensaje" role="status" aria-live="polite" hidden></p>
 
-        <p class="volver"><a href="/">Volver a iniciar sesión</a> · <a href="/forget-password">Pedir un enlace nuevo</a></p>
+        <p class="volver"><a href="/login">Volver a iniciar sesión</a> · <a href="/forget-password">Pedir un enlace nuevo</a></p>
     </main>
 
     <script src="/js/cabecera.js"></script>
@@ -145,7 +145,7 @@
                     if (respuesta.ok) {
                         exito = true;
                         mostrar('Contraseña cambiada. Ya puedes iniciar sesión', 'ok');
-                        setTimeout(function () { window.location.href = '/'; }, 2000);
+                        setTimeout(function () { window.location.href = '/login'; }, 2000);
                     } else {
                         mostrar(datos.message || 'No pudimos cambiar tu contraseña. Inténtalo de nuevo.', 'error');
                     }

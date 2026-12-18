@@ -76,11 +76,38 @@ describe('pantallas', () => {
     assert.ok(total >= 20, `solo se encontraron ${total} pantallas`);
   });
 
-  test('un visitante que pide una pantalla privada vuelve al inicio, sin ver su contenido', async () => {
+  test('un visitante que pide una pantalla privada va al inicio de sesión, sin ver su contenido', async () => {
     for (const ruta of ['/panel', '/panel/ventas', '/cartCliente', '/indexCliente', '/panel/usuarios']) {
       const r = await visitante.get(ruta);
       assert.equal(r.s, 302, ruta);
-      assert.equal(r.cab.get('location'), '/', ruta);
+      assert.equal(r.cab.get('location'), '/login', ruta);
+    }
+  });
+});
+
+describe('página principal', () => {
+  let srv;
+  before(async () => { srv = await crearServidor(); });
+  after(() => srv && srv.detener());
+
+  test('la dirección principal muestra la tienda a quien no ha iniciado sesión; el ingreso está en /login', async () => {
+    const visitante = srv.nueva();
+    const inicio = await visitante.get('/');
+    assert.equal(inicio.s, 200);
+    assert.match(inicio.texto, /shopPortal/, 'enlaza a la tienda');
+    assert.doesNotMatch(inicio.texto, /type="password"/, 'no es la pantalla de ingreso');
+    const ingreso = await visitante.get('/login');
+    assert.equal(ingreso.s, 200);
+    assert.match(ingreso.texto, /type="password"/);
+    assert.equal((await visitante.get('/index')).s, 200, '/index sigue funcionando');
+  });
+
+  test('quien ya tiene sesión y entra por la dirección principal va a su propia página', async () => {
+    const { admin, cliente } = await srv.cuentas();
+    for (const [sesion, destino] of [[cliente, '/indexCliente'], [admin, '/panel']]) {
+      const r = await sesion.get('/');
+      assert.equal(r.s, 302);
+      assert.equal(r.cab.get('location'), destino);
     }
   });
 });

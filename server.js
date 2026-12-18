@@ -214,7 +214,7 @@ app.use('/api', (req, res) => res.status(404).json({ message: 'Ruta no encontrad
 
 // ---------- Pantallas ----------
 const publicas = {
-  '/': 'login-register.html',
+  '/login': 'login-register.html',
   '/index': 'index.html',
   '/shopPortal': 'shopPortal.html',
   '/details': 'details.html',
@@ -259,6 +259,11 @@ const publicarPantallas = (rutas, guardia) => {
     guardia ? app.get(ruta, guardia, manejador) : app.get(ruta, manejador);
   }
 };
+// Página principal: la tienda abierta a todos. Quien ya tiene sesión va directo a su propia página.
+app.get('/', (req, res) => {
+  if (req.usuario) return res.redirect(req.usuario.rol_id === CLIENTE ? '/indexCliente' : '/panel');
+  res.sendFile(path.join(__dirname, 'views', 'index.html'));
+});
 publicarPantallas(publicas);
 publicarPantallas(tienda, acceso.pantalla(CLIENTE, VENDEDOR, ADMIN));
 publicarPantallas(cliente, acceso.pantalla(CLIENTE));

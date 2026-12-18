@@ -213,7 +213,7 @@ describe('ingreso con Google en el servidor', () => {
     const r = await srv.nueva().get('/api/user/google/config');
     assert.equal(r.s, 200, r.texto);
     assert.deepEqual(r.j, { client_id: CLIENT_ID });
-    const csp = (await srv.nueva().get('/')).cab.get('content-security-policy');
+    const csp = (await srv.nueva().get('/login')).cab.get('content-security-policy');
     assert.match(csp, /script-src[^;]*https:\/\/accounts\.google\.com\/gsi\/client/);
     assert.match(csp, /frame-src[^;]*https:\/\/accounts\.google\.com\/gsi\//);
     assert.match(csp, /connect-src[^;]*https:\/\/accounts\.google\.com\/gsi\//);
@@ -227,7 +227,7 @@ describe('ingreso con Google en el servidor', () => {
       const s = otro.nueva();
       assert.deepEqual((await s.get('/api/user/google/config')).j, { client_id: null });
       assert.equal((await s.post('/api/user/google', { credential: google.credencial() })).s, 404);
-      assert.ok(!/accounts\.google\.com/.test((await s.get('/')).cab.get('content-security-policy')), 'el botón de Google no se permite si no está activado');
+      assert.ok(!/accounts\.google\.com/.test((await s.get('/login')).cab.get('content-security-policy')), 'el botón de Google no se permite si no está activado');
     } finally { await otro.detener(); }
   });
 

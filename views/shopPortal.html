@@ -110,21 +110,21 @@
 
                 <p class="header__alert-news">LUMINAR</p>
 
-                <a href="/" class="header__top-action">
+                <a href="/login" class="header__top-action">
                     Cierre de sesión
                 </a>
             </div>
         </div>
 
         <nav class="nav container">
-            <a href="/index" class="nav__logo">
+            <a href="/" class="nav__logo">
                 <img src="assets/img/Logo-Luminar.svg" alt="Logo Luminar" class="nav__logo-img">
             </a>
 
             <div class="nav__menu" id="nav__menu">
                 <ul class="nav__list">
                     <li class="nav__item">
-                        <a href="/index" class="nav__link active-link">INICIO</a>
+                        <a href="/" class="nav__link active-link">INICIO</a>
                     </li>
                     <li class="nav__item">
                         <a href="/shopPortal" class="nav__link">Tienda</a>
@@ -146,12 +146,12 @@
             </div>
 
             <div class="header__user-actions">
-                <a href="/" class="header__action-btn">
+                <a href="/login" class="header__action-btn">
                     <img src="assets/img/icon-heart.svg" alt="Lista de Deseos">
                     <span class="count">0</span>
                 </a>
 
-                <a href="/" class="header__action-btn">
+                <a href="/login" class="header__action-btn">
                     <img src="assets/img/icon-cart.svg" alt="Carrito">
                     <span class="count">0</span>
                 </a>
@@ -188,10 +188,10 @@
                     <h4 class="footer__title">Enlaces Útiles</h4>
                     <ul class="footer__list">
                         <li><a href="/shopPortal">Tienda</a></li>
-                        <li><a href="/">Mi Cuenta</a></li>
-                        <li><a href="/">Lista de Deseos</a></li>
-                        <li><a href="/">Pedidos</a></li>
-                        <li><a href="/">Carrito</a></li>
+                        <li><a href="/login">Mi Cuenta</a></li>
+                        <li><a href="/login">Lista de Deseos</a></li>
+                        <li><a href="/login">Pedidos</a></li>
+                        <li><a href="/login">Carrito</a></li>
                         <li><a href="/privacy-policy" target="_blank">Políticas de Privacidad</a></li>
                         <li><a href="/politicas-de-uso" target="_blank" rel="noopener">Políticas de uso</a></li>
                     </ul>
@@ -314,10 +314,10 @@
 
         // Sin sesión no se puede comprar ni guardar: se avisa y se lleva al inicio de sesión.
         function pedirSesion(que) {
-            T.aviso(`Inicia sesión para ${que}`, 'info', { url: '/', texto: 'Iniciar sesión' });
+            T.aviso(`Inicia sesión para ${que}`, 'info', { url: '/login', texto: 'Iniciar sesión' });
             if (saliendo) return;
             saliendo = true;
-            setTimeout(() => { window.location.href = '/'; }, 2200);
+            setTimeout(() => { window.location.href = '/login'; }, 2200);
         }
 
         function pintar() {
