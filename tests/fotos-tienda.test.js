@@ -20,10 +20,15 @@ describe('fotos de la tienda según el color elegido', () => {
   // Las listas nacen en otra "ventana" (vm): se copian a este mundo para poder compararlas con deepEqual.
   const rutas = (lista) => Array.from(lista, (f) => f.ruta);
 
-  test('al elegir un color se ven las fotos de ese color y después las que sirven para todos', () => {
-    const p = prenda([{ ruta: '/a', color: 'Rosa' }, { ruta: '/b', color: 'Negro' }, { ruta: '/c', color: null }, { ruta: '/d', color: 'Negro' }]);
-    assert.deepEqual(rutas(T.fotosParaColor(p, 'Negro')), ['/b', '/d', '/c']);
-    assert.deepEqual(rutas(T.fotosParaColor(p, 'Rosa')), ['/a', '/c']);
+  test('al elegir un color se ve solo la foto de ese color, sin las de otros colores ni las que sirven para todos', () => {
+    const p = prenda([{ ruta: '/a', color: 'Rosa' }, { ruta: '/b', color: 'Negro' }, { ruta: '/c', color: null }]);
+    assert.deepEqual(rutas(T.fotosParaColor(p, 'Negro')), ['/b']);
+    assert.deepEqual(rutas(T.fotosParaColor(p, 'Rosa')), ['/a']);
+  });
+
+  test('una prenda de antes con dos fotos del mismo color las sigue mostrando', () => {
+    const p = prenda([{ ruta: '/a', color: 'Rosa' }, { ruta: '/b', color: 'Negro' }, { ruta: '/d', color: 'Negro' }]);
+    assert.deepEqual(rutas(T.fotosParaColor(p, 'Negro')), ['/b', '/d']);
   });
 
   test('el color se compara sin distinguir mayúsculas', () => {

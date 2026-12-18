@@ -80,14 +80,14 @@
     if (valor.startsWith('[')) { try { rutas = JSON.parse(valor); } catch (_) { rutas = []; } }
     return rutas.filter((r) => typeof r === 'string' && r).map((ruta) => ({ ruta, color: null }));
   }
-  // Las fotos que se ven al elegir un color: las de ese color y después las que sirven para todos. Si ese color no tiene
-  // fotos propias, se ven las de todos los colores; y si la prenda solo tiene fotos de otros colores, esas.
+  // Las fotos que se ven al elegir un color: la de ese color (cada color lleva una sola foto). Si ese color no tiene foto
+  // propia, se ven las que sirven para todos los colores; y si la prenda solo tiene fotos de otros colores, esas.
   function fotosParaColor(p, color) {
     const todas = fotosDe(p);
     const buscado = String(color || '').trim().toLowerCase();
     const propias = buscado ? todas.filter((f) => f.color && f.color.toLowerCase() === buscado) : [];
     const generales = todas.filter((f) => !f.color);
-    if (propias.length) return [...propias, ...generales];
+    if (propias.length) return propias;
     return generales.length ? generales : todas;
   }
   // La primera foto que se ve con ese color, o '' si la prenda no tiene fotos.
