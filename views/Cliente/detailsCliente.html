@@ -98,6 +98,18 @@
         .dx-res__sin { color: #7A6571; font-style: italic; }
         .dx-res__borrar { margin-top: .6rem; background: none; border: 0; padding: .2rem 0; color: #C0392B; text-decoration: underline; cursor: pointer; font: inherit; font-size: .88rem; }
         .dx-res__borrar:focus-visible { outline: 2px solid #D6266F; outline-offset: 2px; }
+        /* Confirmación para eliminar la reseña */
+        .dx-conf { margin: auto; border: 0; border-radius: 16px; padding: 1.6rem; width: min(440px, 92vw); box-shadow: 0 20px 50px rgba(43,27,36,.35); color: #2B1B24; }
+        .dx-conf::backdrop { background: rgba(43,27,36,.55); }
+        .dx-conf h3 { margin: 0 0 .5rem; font-size: 1.25rem; }
+        .dx-conf__texto { margin: 0 0 1rem; line-height: 1.45; }
+        .dx-conf__resena { background: #FFF0F6; border-radius: 12px; padding: .8rem 1rem; margin-bottom: 1.2rem; display: grid; gap: .35rem; }
+        .dx-conf__resena p { margin: 0; font-size: .92rem; overflow-wrap: anywhere; white-space: pre-line; }
+        .dx-conf__acciones { display: flex; gap: .6rem; justify-content: flex-end; flex-wrap: wrap; }
+        .dx-conf__acciones button { font: inherit; font-weight: 600; border-radius: 999px; padding: .6rem 1.2rem; cursor: pointer; border: 1px solid #D6266F; }
+        .dx-conf__cancelar { background: #fff; color: #D6266F; }
+        .dx-conf__ok { background: #C0392B; border-color: #C0392B !important; color: #fff; }
+        .dx-conf__acciones button:focus-visible { outline: 3px solid #FFB3D1; outline-offset: 2px; }
         .dx-vacio { color: #7A6571; padding: 1rem 0; }
         .dx-form { border: 1px solid #F0DBE4; border-radius: 14px; padding: 1.4rem; margin-bottom: 1.75rem; display: grid; gap: 1rem; background: #fff; }
         .dx-form h3 { margin: 0; font-size: 1.1rem; color: #2B1B24; }
@@ -396,6 +408,28 @@
             $('textoComprar').textContent = agotado ? 'Agotado' : 'Agregar al carrito';
         }
 
+        // Pregunta antes de eliminar la reseña: muestra cuál es y qué pasará. Devuelve true solo si se confirma.
+        function confirmarEliminar(r) {
+            return new Promise((resolver) => {
+                const dialogo = el('dialog', { clase: 'dx-conf', 'aria-labelledby': 'dxConfTitulo' });
+                const cerrar = (confirmado) => { dialogo.close(); dialogo.remove(); resolver(confirmado); };
+                const comentario = String(r.comentario || '').trim();
+                const conservar = el('button', { type: 'button', clase: 'dx-conf__cancelar', texto: 'Conservar mi reseña', onclick: () => cerrar(false) });
+                dialogo.append(
+                    el('h3', { id: 'dxConfTitulo', texto: '¿Eliminar tu reseña?' }),
+                    el('p', { clase: 'dx-conf__texto', texto: 'Se quitará de esta prenda y cambiará su promedio de calificaciones. Si cambias de opinión, podrás escribir otra reseña.' }),
+                    el('div', { clase: 'dx-conf__resena' }, estrellas(r.calificacion),
+                        el('p', { texto: comentario ? (comentario.length > 140 ? `${comentario.slice(0, 140)}…` : comentario) : 'Sin comentario.' })),
+                    el('div', { clase: 'dx-conf__acciones' }, conservar,
+                        el('button', { type: 'button', clase: 'dx-conf__ok', texto: 'Sí, eliminar mi reseña', onclick: () => cerrar(true) })));
+                dialogo.addEventListener('cancel', (ev) => { ev.preventDefault(); cerrar(false); });
+                dialogo.addEventListener('click', (ev) => { if (ev.target === dialogo) cerrar(false); });
+                document.body.append(dialogo);
+                dialogo.showModal();
+                conservar.focus();
+            });
+        }
+
         // Galería: las fotos del color elegido (si la prenda no tiene fotos por color, todas las que tenga).
         function pintarGaleria() {
             const p = producto;
@@ -650,13 +684,14 @@
                 tarjeta.append(el('button', {
                     type: 'button', clase: 'dx-res__borrar', texto: 'Eliminar mi reseña',
                     onclick: async (ev) => {
-                        if (!window.confirm('¿Eliminar tu reseña de esta prenda?')) return;
-                        ev.currentTarget.disabled = true;
+                        const boton = ev.currentTarget;
+                        if (!(await confirmarEliminar(r))) return;
+                        boton.disabled = true;
                         try {
                             await pedir(`/api/review/${r.resena_id}`, { method: 'DELETE' });
                             aviso('Tu reseña se eliminó', 'ok');
                             await cargarResenas(true);
-                        } catch (e) { mostrarError(e); ev.currentTarget.disabled = false; }
+                        } catch (e) { mostrarError(e); boton.disabled = false; }
                     },
                 }));
             }
