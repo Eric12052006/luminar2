@@ -47,9 +47,9 @@ describe('varias fotos por prenda, cada una con su color', () => {
   after(() => srv && srv.detener());
 
   test('una prenda nueva guarda la foto principal y las demás, cada una con su color y en orden', async () => {
-    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Negro', 'Negro'] }, { principal: foto(1), fotos: [foto(2), foto(3)] });
+    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Negro', ''] }, { principal: foto(1), fotos: [foto(2), foto(3)] });
     assert.equal(r.s, 201, r.texto);
-    assert.deepEqual(colores(r.j), ['Rosa', 'Negro', 'Negro']);
+    assert.deepEqual(colores(r.j), ['Rosa', 'Negro', null]);
     assert.equal(r.j.imagenes, r.j.Fotos[0].ruta, 'la principal es la primera foto');
     for (const [i, esperada] of [foto(1), foto(2), foto(3)].entries()) {
       const bajada = await descargar(r.j.Fotos[i].ruta);
@@ -57,6 +57,55 @@ describe('varias fotos por prenda, cada una con su color', () => {
       assert.deepEqual(bajada.datos, esperada);
     }
     assert.ok(r.j.Fotos.every((x) => Number.isInteger(x.foto_id)));
+  });
+
+  test('un color solo puede tener una foto: si es otro tono, el nombre lo distingue', async () => {
+    // al crear: la principal y otra foto con el mismo color (sin distinguir mayúsculas)
+    const repetida = await crear({ imagenes_color: 'Rosa', fotos_colores: ['rosa'] }, { principal: foto(60), fotos: [foto(61)] });
+    assert.equal(repetida.s, 400, repetida.texto);
+    assert.match(repetida.j.message, /"Rosa" ya tiene una foto.*otro nombre/);
+    // con dos tonos de rosa llamados distinto, sí
+    const ok = await crear({ color: 'Rosa,Rosa palo', imagenes_color: 'Rosa', fotos_colores: ['Rosa palo'] }, { principal: foto(62), fotos: [foto(63)] });
+    assert.equal(ok.s, 201, ok.texto);
+    assert.deepEqual(colores(ok.j), ['Rosa', 'Rosa palo']);
+    // al editar: sumar una foto de un color que ya tiene, o pasar una foto a un color que ya tiene otra
+    const id = ok.j.producto_id;
+    const suma = await editar(id, { fotos_colores: ['rosa palo'] }, { fotos: [foto(64)] });
+    assert.equal(suma.s, 400, suma.texto);
+    assert.match(suma.j.message, /"Rosa palo" ya tiene una foto/);
+    const [primera] = ok.j.Fotos;
+    const recolor = await editar(id, { fotos_recolorear: { [primera.foto_id]: 'Rosa palo' } });
+    assert.equal(recolor.s, 400, recolor.texto);
+    assert.match(recolor.j.message, /"Rosa palo" ya tiene una foto/);
+    assert.deepEqual(colores(await leer(id)), ['Rosa', 'Rosa palo'], 'un error no cambia nada');
+    // las fotos sin color pueden ser varias
+    const generales = await editar(id, { fotos_colores: ['', ''] }, { fotos: [foto(65), foto(66)] });
+    assert.equal(generales.s, 200, generales.texto);
+    assert.deepEqual(colores(generales.j), ['Rosa', 'Rosa palo', null, null]);
+  });
+
+  test('la lista de colores de la prenda no repite un color; si son dos tonos, se ponen nombres distintos', async () => {
+    const repetido = await crear({ color: 'Rosa, rosa' }, { principal: foto(67) });
+    assert.equal(repetido.s, 400, repetido.texto);
+    assert.match(repetido.j.message, /"Rosa" está repetido.*otro nombre/);
+    const ok = await crear({ color: 'Rosa,Rosa palo' }, { principal: foto(68) });
+    assert.equal(ok.s, 201, ok.texto);
+    const edita = await editar(ok.j.producto_id, { color: 'Rosa,ROSA' });
+    assert.equal(edita.s, 400, edita.texto);
+    assert.match(edita.j.message, /está repetido/);
+    assert.equal((await leer(ok.j.producto_id)).color, 'Rosa,Rosa palo');
+  });
+
+  test('una prenda que ya tenía dos fotos del mismo color se sigue editando mientras no se toquen esas fotos', async () => {
+    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Negro'] }, { principal: foto(69), fotos: [foto(70)] });
+    assert.equal(r.s, 201, r.texto);
+    const db = abrir(srv.archivo);
+    try { await db.correr('UPDATE FotosProducto SET color = ? WHERE foto_id = ?', ['Rosa', r.j.Fotos[1].foto_id]); } finally { await db.cerrar(); }
+    assert.deepEqual(colores(await leer(r.j.producto_id)), ['Rosa', 'Rosa']);
+    const precio = await editar(r.j.producto_id, { precio: '51000' });
+    assert.equal(precio.s, 200, precio.texto);
+    const toca = await editar(r.j.producto_id, { fotos_recolorear: { [r.j.Fotos[1].foto_id]: 'Rosa' } });
+    assert.equal(toca.s, 400, toca.texto);
   });
 
   test('cualquiera ve las fotos por color al consultar la prenda, con o sin sesión', async () => {
@@ -122,9 +171,9 @@ describe('varias fotos por prenda, cada una con su color', () => {
 
   test('al editar, las fotos nuevas se suman a las que ya había', async () => {
     const r = await crear({ imagenes_color: 'Rosa' }, { principal: foto(70) });
-    const e = await editar(r.j.producto_id, { fotos_colores: ['Negro', 'Rosa'] }, { fotos: [foto(71), foto(72)] });
+    const e = await editar(r.j.producto_id, { fotos_colores: ['Negro', ''] }, { fotos: [foto(71), foto(72)] });
     assert.equal(e.s, 200, e.texto);
-    assert.deepEqual(colores(e.j), ['Rosa', 'Negro', 'Rosa']);
+    assert.deepEqual(colores(e.j), ['Rosa', 'Negro', null]);
     assert.equal(e.j.imagenes, e.j.Fotos[0].ruta);
     assert.deepEqual((await descargar(e.j.Fotos[2].ruta)).datos, foto(72));
   });
@@ -137,7 +186,7 @@ describe('varias fotos por prenda, cada una con su color', () => {
   });
 
   test('quitar una foto la borra de verdad; si era la principal, pasa a serlo la siguiente', async () => {
-    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Negro', 'Negro'] }, { principal: foto(75), fotos: [foto(76), foto(77)] });
+    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Negro', ''] }, { principal: foto(75), fotos: [foto(76), foto(77)] });
     const [primera, segunda, tercera] = r.j.Fotos;
     const e = await editar(r.j.producto_id, { fotos_quitar: [segunda.foto_id] });
     assert.equal(e.s, 200, e.texto);
@@ -166,7 +215,7 @@ describe('varias fotos por prenda, cada una con su color', () => {
   });
 
   test('se puede cambiar el color de una foto que ya está guardada, solo a un color de la lista', async () => {
-    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Rosa'] }, { principal: foto(80), fotos: [foto(81)] });
+    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: [''] }, { principal: foto(80), fotos: [foto(81)] });
     const id = r.j.Fotos[1].foto_id;
     const e = await editar(r.j.producto_id, { fotos_recolorear: { [id]: 'Negro' } });
     assert.equal(e.s, 200, e.texto);
@@ -179,7 +228,7 @@ describe('varias fotos por prenda, cada una con su color', () => {
   });
 
   test('se puede elegir cuál es la foto principal', async () => {
-    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Negro', 'Negro'] }, { principal: foto(82), fotos: [foto(83), foto(84)] });
+    const r = await crear({ imagenes_color: 'Rosa', fotos_colores: ['Negro', ''] }, { principal: foto(82), fotos: [foto(83), foto(84)] });
     const [a, b, c] = r.j.Fotos;
     const e = await editar(r.j.producto_id, { foto_principal: c.foto_id });
     assert.equal(e.s, 200, e.texto);

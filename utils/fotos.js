@@ -15,6 +15,20 @@ const MAX_FOTOS = 8;
 const clave = (color) => String(color || '').trim().toLowerCase();
 const listaDeColores = (texto) => String(texto || '').split(',').map((c) => c.trim()).filter(Boolean);
 
+// Un color, una opción: si la lista repite un color (sin distinguir mayúsculas) devuelve el aviso; si no, null.
+// Dos tonos del mismo color se distinguen con el nombre ("Rosa" y "Rosa palo").
+function errorColorRepetido(lista) {
+  const vistos = new Map();
+  for (const c of lista) {
+    if (vistos.has(clave(c))) {
+      const nombre = vistos.get(clave(c));
+      return `El color "${nombre}" está repetido. Si son dos tonos, ponles otro nombre, por ejemplo "${nombre} palo".`;
+    }
+    vistos.set(clave(c), c);
+  }
+  return null;
+}
+
 function leerJson(valor, nombre, forma) {
   if (valor === undefined || valor === null || valor === '') return { valor: undefined };
   let leido = valor;
@@ -88,6 +102,8 @@ function planificar({ cuerpo, archivos, existentes, colores }) {
 
   // Cada color debe ser uno de los de la prenda (sin distinguir mayúsculas); se guarda como está escrito en la lista de la prenda.
   const lista = new Map(colores.map((c) => [clave(c), c]));
+  // Un color, una foto. Las prendas que ya tenían dos del mismo color se siguen editando mientras no se toquen esas fotos.
+  const usos = new Map();
   for (const f of filas) {
     if (f.color !== undefined && f.color !== null && typeof f.color !== 'string') return { error: 'El color de una foto no es válido' };
     const texto = String(f.color || '').trim();
@@ -99,6 +115,11 @@ function planificar({ cuerpo, archivos, existentes, colores }) {
         : `Hay fotos con el color "${texto}": cámbialas o quítalas antes de quitar ese color de la prenda` };
     }
     f.color = canonico;
+    const uso = usos.get(clave(canonico));
+    if (uso && (f.tocada || uso.tocada)) {
+      return { error: `El color "${canonico}" ya tiene una foto. Si es otro tono, ponle otro nombre en la lista de colores (por ejemplo "${canonico} palo").` };
+    }
+    if (uso) uso.tocada = uso.tocada || f.tocada; else usos.set(clave(canonico), { tocada: f.tocada });
   }
 
   const igual = filas.length === existentes.length
@@ -150,4 +171,4 @@ async function borrarFotos(models, producto, transaction) {
   await borrarImagen(models, producto.imagenes, transaction);
 }
 
-module.exports = { MAX_FOTOS, listaDeColores, planificar, aplicar, sincronizarPrincipal, borrarFotos };
+module.exports = { MAX_FOTOS, listaDeColores, errorColorRepetido, planificar, aplicar, sincronizarPrincipal, borrarFotos };

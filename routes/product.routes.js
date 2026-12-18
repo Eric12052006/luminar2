@@ -4,7 +4,7 @@ const express = require('express');
 const { Op, where, fn, col } = require('sequelize');
 const subida = require('../middleware/subida');
 const { MAX_TALLAS, opciones, leerTallas, repartir, guardarTallas } = require('../utils/variantes');
-const { listaDeColores, planificar, aplicar, sincronizarPrincipal, borrarFotos } = require('../utils/fotos');
+const { listaDeColores, errorColorRepetido, planificar, aplicar, sincronizarPrincipal, borrarFotos } = require('../utils/fotos');
 const { actorDe } = require('../utils/historial');
 const { anotar, diferencias } = require('../utils/bitacora');
 const { registrarMovimiento } = require('../utils/inventario');
@@ -120,6 +120,8 @@ module.exports = (models) => {
       const { stock_tallas, ...campos } = datos;
       const mapa = stock_tallas || repartir(datos.cantidad_stock, opciones(datos.talla));
       ajustarEstado(campos, null);
+      const colorRepetido = errorColorRepetido(listaDeColores(datos.color));
+      if (colorRepetido) return res.status(400).json({ message: colorRepetido });
       const { plan, error: errorFotos } = planificar({ cuerpo: req.body, archivos: archivosDe(req), existentes: [], colores: listaDeColores(datos.color) });
       if (errorFotos) return res.status(400).json({ message: errorFotos });
       const producto = await sequelize.transaction(async (transaction) => {
@@ -173,6 +175,9 @@ module.exports = (models) => {
       await sincronizarPrincipal(models, producto);
       const existentes = await FotoProducto.findAll({ where: { producto_id: producto.producto_id }, order: [['orden', 'ASC'], ['foto_id', 'ASC']] });
       const colores = listaDeColores(datos.color !== undefined ? datos.color : producto.color);
+      // La lista solo se revisa si se está cambiando: una prenda con colores repetidos de antes se sigue editando.
+      const colorRepetido = datos.color !== undefined && errorColorRepetido(colores);
+      if (colorRepetido) return res.status(400).json({ message: colorRepetido });
       const { plan, error: errorFotos } = planificar({ cuerpo: req.body, archivos: archivosDe(req), existentes, colores });
       if (errorFotos) return res.status(400).json({ message: errorFotos });
       const antes = producto.toJSON();

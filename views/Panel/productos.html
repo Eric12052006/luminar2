@@ -177,7 +177,7 @@
         const lista = el('div', { clase: 'fotos__lista' });
         const entrada = el('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,image/gif', hidden: true });
         const agregar = el('button', { clase: 'btn sec sm', type: 'button', onclick: () => entrada.click() });
-        const nota = el('small', { texto: 'La primera foto es la principal. A cada foto puedes asignarle uno de los colores de la prenda: al elegir ese color en la tienda se ven sus fotos. JPG, PNG, WEBP o GIF de hasta 3 MB, hasta 8 fotos.' });
+        const nota = el('small', { texto: 'La primera foto es la principal. A cada foto puedes asignarle uno de los colores de la prenda y cada color lleva una sola foto: al elegirlo en la tienda se ve esa foto. JPG, PNG, WEBP o GIF de hasta 3 MB, hasta 8 fotos.' });
 
         function dibujar() {
           const disponibles = colores();
@@ -188,10 +188,12 @@
           if (!tarjetas.length) { lista.replaceChildren(el('p', { clase: 'fotos__vacio', texto: 'Esta prenda todavía no tiene fotos.' })); return; }
           lista.replaceChildren(...tarjetas.map((t, i) => {
             if (t.archivo && !t.vista) t.vista = URL.createObjectURL(t.archivo);
+            // Un color, una foto: los colores que ya tiene otra foto no se pueden elegir aquí.
+            const usado = (c) => tarjetas.some((o) => o !== t && o.color && o.color.toLowerCase() === c.toLowerCase());
             const selector = el('select', { 'aria-label': `Color de la foto ${i + 1}`, disabled: Boolean(t.heredada),
-              onchange: (e) => { t.color = e.target.value; } },
+              onchange: (e) => { t.color = e.target.value; dibujar(); } },
               el('option', { value: '', texto: 'Todos los colores' }),
-              disponibles.map((c) => el('option', { value: c, texto: c })));
+              disponibles.map((c) => el('option', { value: c, texto: usado(c) ? `${c} (ya tiene foto)` : c, disabled: usado(c) })));
             selector.value = t.color;
             return el('div', { clase: `foto${i === 0 ? ' foto--principal' : ''}` },
               el('img', { clase: 'foto__img', src: t.vista || t.ruta, alt: `Foto ${i + 1}` }),
@@ -208,7 +210,8 @@
             if (tarjetas.length >= MAX) { aviso(`Una prenda admite hasta ${MAX} fotos.`, 'error'); break; }
             if (!/^image\/(jpeg|png|webp|gif)$/.test(archivo.type)) { aviso(`"${archivo.name}" no es una imagen JPG, PNG, WEBP o GIF.`, 'error'); continue; }
             if (archivo.size > 3 * 1024 * 1024) { aviso(`"${archivo.name}" pesa más de 3 MB.`, 'error'); continue; }
-            const unico = colores().length === 1 ? colores()[0] : '';
+            // Si la prenda tiene un solo color y su foto aún no está, la foto nueva toma ese color.
+            const unico = colores().length === 1 && !tarjetas.some((o) => o.color && o.color.toLowerCase() === colores()[0].toLowerCase()) ? colores()[0] : '';
             tarjetas.push({ id: null, archivo, color: unico, original: '' });
           }
           entrada.value = '';
@@ -263,7 +266,7 @@
           campo('Nombre', f.nombre, true),
           campo('Categoría', f.categoria),
           campo('Estado', f.estado),
-          campo('Colores (separados por coma)', f.color),
+          campo('Colores (separados por coma)', f.color, false, 'Un color, una foto. Si tienes dos rosas, ponles nombres distintos, por ejemplo «Rosa, Rosa palo».'),
           campo('Precio (COP)', f.precio),
           el('div', { clase: 'campo ancho' }, el('label', { texto: 'Stock por talla' }), tallas.nodo),
           campo('Especificaciones', f.espec, true),
